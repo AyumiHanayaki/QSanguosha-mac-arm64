@@ -80,9 +80,13 @@ def main():
         print("\n[%s] x%d games%s  status=%s" % (k[0], len(gl), noise, dict(Counter(x["status"] for x in gl))))
         print("   " + k[1][:300])
         for x in gl[:3]:
-            print("   replay: build=%s %s --mode %s --seed %d %s  (log %s)"
-                  % (x.get("build", "fast"), "-simgui" if x.get("gui") else "-sim", x["mode"], x["seed"],
-                     " ".join(x["flags"]), x["log"]))
+            # games of a job share one process; replay from the process's first seed
+            start = x.get("replay_start", x["seed"])
+            print("   replay: build=%s %s --mode %s --seed %d --count %d %s  (game seed %d, log %s)"
+                  % (x.get("build", "fast"), "-simgui" if x.get("gui") else "-sim", x["mode"], start,
+                     x["seed"] - start + 1, " ".join(x["flags"]), x["seed"], x["log"]))
+            if x.get("gdb"):
+                print("   gdb replay: signal=%s log=%s" % (x["gdb"].get("signal"), x["gdb"].get("log")))
 
 
 if __name__ == "__main__":
