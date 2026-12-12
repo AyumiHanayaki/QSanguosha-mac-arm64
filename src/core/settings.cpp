@@ -26,14 +26,38 @@ Settings::Settings()
 {
 }
 
+// Register a font file and return its first family, or an empty string.
+// Tries the file path first, then the raw bytes: macOS CoreText can reject
+// some old TTFs (e.g. simli.ttf) via the path API but accept them from data.
+static QString loadFontFamily(const QString &path)
+{
+    int id = QFontDatabase::addApplicationFont(path);
+    if (id == -1) {
+        QFile file(path);
+        if (file.open(QIODevice::ReadOnly))
+            id = QFontDatabase::addApplicationFontFromData(file.readAll());
+    }
+    if (id == -1)
+        return QString();
+    QStringList families = QFontDatabase::applicationFontFamilies(id);
+    return families.isEmpty() ? QString() : families.first();
+}
+
 void Settings::init()
 {
     lua_State *lua = Sanguosha->getLuaState();
     if (!qApp->arguments().contains("-server")) {
         QString font_path = value("DefaultFontPath", "font/simli.ttf").toString();
-        int font_id = QFontDatabase::addApplicationFont(font_path);
-        if (font_id != -1) {
-            QString font_family = QFontDatabase::applicationFontFamilies(font_id).first();
+        QStringList candidates;
+        candidates << font_path << "font/simkai.ttf" << "font/simsun.ttf" << "font/DroidSansFallback.ttf";
+        candidates.removeDuplicates();
+        QString font_family;
+        foreach (const QString &path, candidates) {
+            font_family = loadFontFamily(path);
+            if (!font_family.isEmpty())
+                break;
+        }
+        if (!font_family.isEmpty()) {
             BigFont.setFamily(font_family);
             SmallFont.setFamily(font_family);
             TinyFont.setFamily(font_family);
