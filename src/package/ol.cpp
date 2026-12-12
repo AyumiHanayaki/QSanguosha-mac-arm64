@@ -1959,7 +1959,8 @@ public:
         DamageStruct damage = data.value<DamageStruct>();
         ServerPlayer *p = damage.to;
 
-        if (damage.from->isDead() || damage.to->isDead())
+        // sourceless damage (e.g. joy Volcano) has damage.from == NULL
+        if ((damage.from && damage.from->isDead()) || damage.to->isDead())
             return false;
 
         if (e == Damage && damage.to == player)
