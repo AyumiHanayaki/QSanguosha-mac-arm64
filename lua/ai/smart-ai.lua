@@ -6623,9 +6623,9 @@ function SmartAI:findPlayerToDamage(damage, source, nature, targets, include_sel
     local compare_func = function(a, b)
         local valueA = values[a:objectName()] or 0
         local valueB = values[b:objectName()] or 0
-        return valueA >= valueB
+        return valueA > valueB  -- strict: '>=' makes table.sort raise "invalid order function"
     end
-    
+
     table.sort(victims, compare_func)
     
     if return_table then
