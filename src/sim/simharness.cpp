@@ -205,6 +205,12 @@ static void applySimConfig(const QStringList &args, const QString &mode)
             << "New3v3_2013Card" << "New1v1Card";
         Config.setValue("BanPackages", Config.BanPackages);
     }
+    // Outside -server, Engine::getBanPackages() reads the engine's own set,
+    // which only the server dialog fills (Server::config). Mirror it here,
+    // otherwise every package (test, GreenHand, mode card packs...) is on.
+    foreach (const QString &pack, Config.BanPackages)
+        Sanguosha->addBanPackage(pack);
+    out(QString("SIM BANPACKAGES %1").arg(Sanguosha->getBanPackages().join("+")));
     ServerInfo.parse(Sanguosha->getSetupString());
 
     static SimMonitor *monitor = nullptr;
