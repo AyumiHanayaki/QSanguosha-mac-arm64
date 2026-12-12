@@ -1793,7 +1793,7 @@ void YtYisheCard::use(Room *room, ServerPlayer *source, QList<ServerPlayer *> &)
     QList<int> to_handcard;
     QList<int> to_rice;
 
-    foreach (int id, (rice + subcards).toSet()) {
+    foreach (int id, qListToSet(rice + subcards)) {
         if (!rice.contains(id))
             to_rice << id;
         else if (!subcards.contains(id))

@@ -400,7 +400,7 @@ void CustomAssignDialog::exchangePlayersInfo(QListWidgetItem *first, QListWidget
     player_marks[first_name].clear();
     player_marks[first_name] = player_marks[second_name];
     set_nationality[first_name] = set_nationality[second_name];
-    assign_nationality[first_name] = set_nationality[second_name];
+    assign_nationality[first_name] = QChar(int(set_nationality[second_name])); // Qt 5 behaviour kept (implicit bool -> QChar), see PHASE1-REPORT
 
     role_mapping[second_name] = role;
     general_mapping[second_name] = general;
@@ -1025,7 +1025,7 @@ void CustomAssignDialog::exchangeListItem()
         int id1 = pile_list->item(first_index)->data(Qt::UserRole).toInt();
         int id2 = pile_list->item(second_index)->data(Qt::UserRole).toInt();
 
-        set_pile.swap(set_pile.indexOf(id1), set_pile.indexOf(id2));
+        set_pile.swapItemsAt(set_pile.indexOf(id1), set_pile.indexOf(id2));
         updatePileInfo();
         pile_list->setCurrentRow(second_index);
     }

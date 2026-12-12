@@ -754,9 +754,9 @@ Replayer *Client::getReplayer() const
 
 QString Client::getPlayerName(const QString &str)
 {
-    QRegExp rx("sgs\\d+");
+    QRegularExpression rx(QRegularExpression::anchoredPattern("sgs\\d+"), QRegularExpression::UseUnicodePropertiesOption);
     QString general_name;
-    if (rx.exactMatch(str)) {
+    if (rx.match(str).hasMatch()) {
         ClientPlayer *player = getPlayer(str);
         if (!player) return QString();
         general_name = player->getGeneralName();
@@ -812,7 +812,7 @@ QString Client::setPromptList(const QStringList &texts)
     return prompt;
 }
 
-void Client::commandFormatWarning(const QString &str, const QRegExp &rx, const char *command)
+void Client::commandFormatWarning(const QString &str, const QRegularExpression &rx, const char *command)
 {
     QString text = tr("The argument (%1) of command %2 does not conform the format %3")
         .arg(str).arg(command).arg(rx.pattern());
@@ -852,9 +852,10 @@ void Client::askForCardOrUseCard(const QVariant &cardUsage)
         m_isDiscardActionRefusable = true;
 
     QString temp_pattern = _processCardPattern(card_pattern);
-    QRegExp rx("^@@?(\\w+)(-card)?$");
-    if (rx.exactMatch(temp_pattern)) {
-        QString skill_name = rx.capturedTexts().at(1);
+    QRegularExpression rx(QRegularExpression::anchoredPattern("^@@?(\\w+)(-card)?$"), QRegularExpression::UseUnicodePropertiesOption);
+    QRegularExpressionMatch match = rx.match(temp_pattern);
+    if (match.hasMatch()) {
+        QString skill_name = match.captured(1);
         const Skill *skill = Sanguosha->getSkill(skill_name);
         if (skill) {
             QString text = prompt_doc->toHtml();
@@ -1259,7 +1260,7 @@ void Client::gameOver(const QVariant &arg)
         return;
     }
 
-    QSet<QString> winners = winner.split("+").toSet();
+    QSet<QString> winners = qListToSet(winner.split("+"));
     foreach (const ClientPlayer *player, players) {
         QString role = player->getRole();
         bool win = winners.contains(player->objectName()) || winners.contains(role);

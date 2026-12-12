@@ -290,9 +290,9 @@ void RoomThread3v3::assignRoles(const QString &scheme)
             map["leader2"] = "lord";
             map["guard2"] = "loyalist";
 
-            room->m_players.swap(0, 3);
-            room->m_players.swap(1, 4);
-            room->m_players.swap(2, 5);
+            room->m_players.swapItemsAt(0, 3);
+            room->m_players.swapItemsAt(1, 4);
+            room->m_players.swapItemsAt(2, 5);
         }
 
         foreach(ServerPlayer *player, room->m_players)

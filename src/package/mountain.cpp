@@ -1164,19 +1164,19 @@ public:
 
     static QStringList GetAvailableGenerals(ServerPlayer *zuoci)
     {
-        QSet<QString> all = Sanguosha->getLimitedGeneralNames().toSet();
+        QSet<QString> all = qListToSet(Sanguosha->getLimitedGeneralNames());
         Room *room = zuoci->getRoom();
         if (isNormalGameMode(room->getMode())
             || room->getMode().contains("_mini_")
             || room->getMode() == "custom_scenario")
-            all.subtract(Config.value("Banlist/Roles", "").toStringList().toSet());
+            all.subtract(qListToSet(Config.value("Banlist/Roles", "").toStringList()));
         else if (room->getMode() == "06_XMode") {
             foreach(ServerPlayer *p, room->getAlivePlayers())
-                all.subtract(p->tag["XModeBackup"].toStringList().toSet());
+                all.subtract(qListToSet(p->tag["XModeBackup"].toStringList()));
         } else if (room->getMode() == "02_1v1") {
-            all.subtract(Config.value("Banlist/1v1", "").toStringList().toSet());
+            all.subtract(qListToSet(Config.value("Banlist/1v1", "").toStringList()));
             foreach(ServerPlayer *p, room->getAlivePlayers())
-                all.subtract(p->tag["1v1Arrange"].toStringList().toSet());
+                all.subtract(qListToSet(p->tag["1v1Arrange"].toStringList()));
         }
         QSet<QString> huashen_set, room_set;
         QVariantList huashens = zuoci->tag["Huashens"].toList();
@@ -1205,7 +1205,7 @@ public:
             banned << "zuoci" << "guzhielai" << "dengshizai" << "yt_caochong" << "jiangboyue";
         }
 
-        return (all - banned - huashen_set - room_set).toList();
+        return (all - banned - huashen_set - room_set).values();
     }
 
     static void SelectSkill(ServerPlayer *zuoci)

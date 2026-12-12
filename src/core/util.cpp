@@ -120,6 +120,6 @@ QList<int> VariantList2IntList(const QVariantList &variantlist)
 
 bool isNormalGameMode(const QString &mode)
 {
-    QRegExp moderx("(0[2-9]|10)p[dz]*");
-    return moderx.exactMatch(mode);
+    QRegularExpression moderx(QRegularExpression::anchoredPattern("(0[2-9]|10)p[dz]*"), QRegularExpression::UseUnicodePropertiesOption);
+    return moderx.match(mode).hasMatch();
 }

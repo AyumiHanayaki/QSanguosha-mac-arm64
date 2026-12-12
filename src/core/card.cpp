@@ -435,27 +435,25 @@ const Card *Card::Parse(const QString &str)
 
     if (str.startsWith(QChar('@'))) {
         // skill card
-        QRegExp pattern("@(\\w+)=([^:]+)(:.+)?");
-        QRegExp ex_pattern("@(\\w*)\\[(\\w+):(.+)\\]=([^:]+)(:.+)?");
+        QRegularExpression pattern(QRegularExpression::anchoredPattern("@(\\w+)=([^:]+)(:.+)?"), QRegularExpression::UseUnicodePropertiesOption);
+        QRegularExpression ex_pattern(QRegularExpression::anchoredPattern("@(\\w*)\\[(\\w+):(.+)\\]=([^:]+)(:.+)?"), QRegularExpression::UseUnicodePropertiesOption);
 
-        QStringList texts;
+        QRegularExpressionMatch match, ex_match;
         QString card_name, card_suit, card_number;
         QStringList subcard_ids;
         QString subcard_str;
         QString user_string;
 
-        if (pattern.exactMatch(str)) {
-            texts = pattern.capturedTexts();
-            card_name = texts.at(1);
-            subcard_str = texts.at(2);
-            user_string = texts.at(3);
-        } else if (ex_pattern.exactMatch(str)) {
-            texts = ex_pattern.capturedTexts();
-            card_name = texts.at(1);
-            card_suit = texts.at(2);
-            card_number = texts.at(3);
-            subcard_str = texts.at(4);
-            user_string = texts.at(5);
+        if ((match = pattern.match(str)).hasMatch()) {
+            card_name = match.captured(1);
+            subcard_str = match.captured(2);
+            user_string = match.captured(3);
+        } else if ((ex_match = ex_pattern.match(str)).hasMatch()) {
+            card_name = ex_match.captured(1);
+            card_suit = ex_match.captured(2);
+            card_number = ex_match.captured(3);
+            subcard_str = ex_match.captured(4);
+            user_string = ex_match.captured(5);
         } else
             return NULL;
 
@@ -513,16 +511,16 @@ const Card *Card::Parse(const QString &str)
         new_card->deleteLater();
         return new_card;
     } else if (str.contains(QChar('='))) {
-        QRegExp pattern("(\\w+):(\\w*)\\[(\\w+):(.+)\\]=(.+)");
-        if (!pattern.exactMatch(str))
+        QRegularExpression pattern(QRegularExpression::anchoredPattern("(\\w+):(\\w*)\\[(\\w+):(.+)\\]=(.+)"), QRegularExpression::UseUnicodePropertiesOption);
+        QRegularExpressionMatch match = pattern.match(str);
+        if (!match.hasMatch())
             return NULL;
 
-        QStringList texts = pattern.capturedTexts();
-        QString card_name = texts.at(1);
-        QString m_skillName = texts.at(2);
-        QString suit_string = texts.at(3);
-        QString number_string = texts.at(4);
-        QString subcard_str = texts.at(5);
+        QString card_name = match.captured(1);
+        QString m_skillName = match.captured(2);
+        QString suit_string = match.captured(3);
+        QString number_string = match.captured(4);
+        QString subcard_str = match.captured(5);
         QStringList subcard_ids;
         if (subcard_str != ".")
             subcard_ids = subcard_str.split("+");

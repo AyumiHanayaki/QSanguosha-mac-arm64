@@ -158,12 +158,12 @@ void Player::setAlive(bool alive)
 
 QString Player::getFlags() const
 {
-    return QStringList(flags.toList()).join("|");
+    return QStringList(flags.values()).join("|");
 }
 
 QStringList Player::getFlagList() const
 {
-    return QStringList(flags.toList());
+    return QStringList(flags.values());
 }
 
 void Player::setFlags(const QString &flag)
@@ -1042,7 +1042,7 @@ QSet<const TriggerSkill *> Player::getTriggerSkills() const
 {
     QSet<const TriggerSkill *> skillList;
     QStringList skill_list = skills + acquired_skills;
-    foreach (QString skill_name, skill_list.toSet()) {
+    foreach (QString skill_name, qListToSet(skill_list)) {
         const TriggerSkill *skill = Sanguosha->getTriggerSkill(skill_name);
         if (skill && !hasEquipSkill(skill->objectName()))
             skillList << skill;
@@ -1053,7 +1053,7 @@ QSet<const TriggerSkill *> Player::getTriggerSkills() const
 
 QSet<const Skill *> Player::getSkills(bool include_equip, bool visible_only) const
 {
-    return getSkillList(include_equip, visible_only).toSet();
+    return qListToSet(getSkillList(include_equip, visible_only));
 }
 
 QList<const Skill *> Player::getSkillList(bool include_equip, bool visible_only) const
@@ -1073,7 +1073,7 @@ QList<const Skill *> Player::getSkillList(bool include_equip, bool visible_only)
 
 QSet<const Skill *> Player::getVisibleSkills(bool include_equip) const
 {
-    return getVisibleSkillList(include_equip).toSet();
+    return qListToSet(getVisibleSkillList(include_equip));
 }
 
 QList<const Skill *> Player::getVisibleSkillList(bool include_equip) const

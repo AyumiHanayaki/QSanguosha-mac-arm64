@@ -384,7 +384,7 @@ RoomScene::RoomScene(QMainWindow *main_window)
     _m_superDragStarted = false;
 
 
-#ifndef Q_OS_WINRT
+#if !defined(Q_OS_WINRT) && !defined(QSGS_NO_QTQUICK1) // QSGS_NO_QTQUICK1: QtQuick 1 (QDeclarative) does not exist in Qt 6, see PHASE1-REPORT
     _m_animationEngine = new QDeclarativeEngine(this);
     _m_animationContext = new QDeclarativeContext(_m_animationEngine->rootContext(), this);
     _m_animationComponent = new QDeclarativeComponent(_m_animationEngine, QUrl::fromLocalFile("ui-script/animation.qml"), this);
@@ -1072,7 +1072,7 @@ void RoomScene::arrangeSeats(const QList<const ClientPlayer *> &seats)
         const Player *player = seats.at(i);
         for (int j = i; j < photos.length(); j++) {
             if (photos.at(j)->getPlayer() == player) {
-                photos.swap(i, j);
+                photos.swapItemsAt(i, j);
                 break;
             }
         }
@@ -2520,12 +2520,12 @@ void RoomScene::updateStatus(Client::Status oldStatus, Client::Status newStatus)
         const ViewAsSkill *vsSkill = button->getViewAsSkill();
         if (vsSkill != NULL) {
             QString pattern = Sanguosha->currentRoomState()->getCurrentCardUsePattern();
-            QRegExp rx("@@?([_A-Za-z]+)(\\d+)?!?");
+            QRegularExpression rx(QRegularExpression::anchoredPattern("@@?([_A-Za-z]+)(\\d+)?!?"), QRegularExpression::UseUnicodePropertiesOption);
             CardUseStruct::CardUseReason reason = CardUseStruct::CARD_USE_REASON_UNKNOWN;
             if ((newStatus & Client::ClientStatusBasicMask) == Client::Responding) {
                 if (newStatus == Client::RespondingUse)
                     reason = CardUseStruct::CARD_USE_REASON_RESPONSE_USE;
-                else if (newStatus == Client::Responding || rx.exactMatch(pattern))
+                else if (newStatus == Client::Responding || rx.match(pattern).hasMatch())
                     reason = CardUseStruct::CARD_USE_REASON_RESPONSE;
             } else if (newStatus == Client::Playing)
                 reason = CardUseStruct::CARD_USE_REASON_PLAY;
@@ -2577,9 +2577,10 @@ void RoomScene::updateStatus(Client::Status oldStatus, Client::Status newStatus)
         discard_button->setEnabled(false);
 
         QString pattern = Sanguosha->currentRoomState()->getCurrentCardUsePattern();
-        QRegExp rx("@@?([_A-Za-z]+)(\\d+)?!?");
-        if (rx.exactMatch(pattern)) {
-            QString skill_name = rx.capturedTexts().at(1);
+        QRegularExpression rx(QRegularExpression::anchoredPattern("@@?([_A-Za-z]+)(\\d+)?!?"), QRegularExpression::UseUnicodePropertiesOption);
+        QRegularExpressionMatch match = rx.match(pattern);
+        if (match.hasMatch()) {
+            QString skill_name = match.captured(1);
             const ViewAsSkill *skill = Sanguosha->getViewAsSkill(skill_name);
             if (skill) {
                 CardUseStruct::CardUseReason reason = CardUseStruct::CARD_USE_REASON_RESPONSE;
@@ -4073,7 +4074,7 @@ void RoomScene::doLightboxAnimation(const QString &, const QStringList &args)
             connect(pma, SIGNAL(finished()), this, SLOT(removeLightBox()));
         }
     }
-#ifndef Q_OS_WINRT
+#if !defined(Q_OS_WINRT) && !defined(QSGS_NO_QTQUICK1) // QSGS_NO_QTQUICK1: QtQuick 1 (QDeclarative) does not exist in Qt 6, see PHASE1-REPORT
     else if (word.startsWith("skill=")) {
         const QString hero = word.mid(6);
         const QString skill = args.value(1, QString());

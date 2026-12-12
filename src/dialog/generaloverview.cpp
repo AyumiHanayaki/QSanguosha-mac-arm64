@@ -323,7 +323,7 @@ void GeneralOverview::fillGenerals(const QList<const General *> &generals, bool 
         nickname_item->setTextAlignment(Qt::AlignCenter);
 
         if (Sanguosha->isGeneralHidden(general_name)) {
-            nickname_item->setBackgroundColor(Qt::gray);
+            nickname_item->setBackground(Qt::gray);
             nickname_item->setToolTip(tr("This general is hidden"));
         }
 
@@ -336,7 +336,7 @@ void GeneralOverview::fillGenerals(const QList<const General *> &generals, bool 
         }
 
         if (Sanguosha->isGeneralHidden(general_name)) {
-            name_item->setBackgroundColor(Qt::gray);
+            name_item->setBackground(Qt::gray);
             name_item->setToolTip(tr("This general is hidden"));
         }
 
@@ -352,7 +352,7 @@ void GeneralOverview::fillGenerals(const QList<const General *> &generals, bool 
         QTableWidgetItem *package_item = new QTableWidgetItem(package);
         package_item->setTextAlignment(Qt::AlignCenter);
         if (Config.value("LuaPackages", QString()).toString().split("+").contains(general->getPackage())) {
-            package_item->setBackgroundColor(QColor(0x66, 0xCC, 0xFF));
+            package_item->setBackground(QColor(0x66, 0xCC, 0xFF));
             package_item->setToolTip(tr("This is an Lua extension"));
         }
 
@@ -433,10 +433,11 @@ void GeneralOverview::addLines(const Skill *skill)
         button->setEnabled(false);
         button_layout->addWidget(button);
     } else {
-        QRegExp rx(".+/(\\w+\\d?).ogg");
+        QRegularExpression rx(QRegularExpression::anchoredPattern(".+/(\\w+\\d?).ogg"), QRegularExpression::UseUnicodePropertiesOption);
         for (int i = 0; i < sources.length(); i++) {
             QString source = sources[i];
-            if (!rx.exactMatch(source))
+            QRegularExpressionMatch match = rx.match(source);
+            if (!match.hasMatch())
                 continue;
 
             QString button_text = skill_name;
@@ -447,7 +448,7 @@ void GeneralOverview::addLines(const Skill *skill)
             button->setObjectName(source);
             button_layout->addWidget(button);
 
-            QString filename = rx.capturedTexts().at(1);
+            QString filename = match.captured(1);
             QString skill_line = Sanguosha->translate("$" + filename);
             if (skill_line == "$" + filename)
                 skill_line = tr("Translation missing.");
@@ -632,22 +633,22 @@ void GeneralOverview::startSearch(bool include_hidden, const QString &nickname, 
             QString v_nickname = nickname;
             v_nickname.replace("?", ".");
             v_nickname.replace("*", ".*");
-            QRegExp rx(v_nickname);
+            QRegularExpression rx(QRegularExpression::anchoredPattern(v_nickname), QRegularExpression::UseUnicodePropertiesOption);
 
             QString g_nickname = Sanguosha->translate("#" + general_name);
             if (g_nickname.startsWith("#"))
                 g_nickname = Sanguosha->translate("#" + general_name.split("_").last());
-            if (!rx.exactMatch(g_nickname))
+            if (!rx.match(g_nickname).hasMatch())
                 continue;
         }
         if (!name.isEmpty()) {
             QString v_name = name;
             v_name.replace("?", ".");
             v_name.replace("*", ".*");
-            QRegExp rx(v_name);
+            QRegularExpression rx(QRegularExpression::anchoredPattern(v_name), QRegularExpression::UseUnicodePropertiesOption);
 
             QString g_name = Sanguosha->translate(general_name);
-            if (!rx.exactMatch(g_name))
+            if (!rx.match(g_name).hasMatch())
                 continue;
         }
         if (!genders.isEmpty()) {

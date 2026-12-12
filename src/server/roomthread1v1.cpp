@@ -51,7 +51,7 @@ void RoomThread1v1::run()
         qShuffle(candidates);
         general_names = candidates.mid(0, total_num);
     } else {
-        QSet<QString> banset = Config.value("Banlist/1v1").toStringList().toSet();
+        QSet<QString> banset = qListToSet(Config.value("Banlist/1v1").toStringList());
         general_names = Sanguosha->getRandomGenerals(total_num, banset);
     }
 
@@ -146,10 +146,11 @@ void RoomThread1v1::takeGeneral(ServerPlayer *player, const QString &name)
     QString group = player->isLord() ? "warm" : "cool";
     room->doBroadcastNotify(room->getOtherPlayers(player, true), S_COMMAND_TAKE_GENERAL, JsonUtils::toJsonArray(QStringList() << group << name << rule));
 
-    QRegExp unknown_rx("x(\\d)");
+    QRegularExpression unknown_rx(QRegularExpression::anchoredPattern("x(\\d)"), QRegularExpression::UseUnicodePropertiesOption);
     QString general_name = name;
-    if (unknown_rx.exactMatch(name)) {
-        int index = unknown_rx.capturedTexts().at(1).toInt();
+    QRegularExpressionMatch unknown_match = unknown_rx.match(name);
+    if (unknown_match.hasMatch()) {
+        int index = unknown_match.captured(1).toInt();
         general_name = unknown_list.at(index);
 
         JsonArray arg;
@@ -159,7 +160,7 @@ void RoomThread1v1::takeGeneral(ServerPlayer *player, const QString &name)
 
     room->doNotify(player, S_COMMAND_TAKE_GENERAL, JsonUtils::toJsonArray(QStringList() << group << general_name << rule));
 
-    QString namearg = unknown_rx.exactMatch(name) ? "anjiang" : name;
+    QString namearg = unknown_match.hasMatch() ? "anjiang" : name;
     foreach (ServerPlayer *p, room->getPlayers()) {
         LogMessage log;
         log.type = "#VsTakeGeneral";

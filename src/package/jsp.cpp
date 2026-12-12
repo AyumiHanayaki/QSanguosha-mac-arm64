@@ -429,11 +429,11 @@ public:
         if (triggerEvent == PreCardUsed) {
             CardUseStruct use = data.value<CardUseStruct>();
             if (use.card != NULL && use.card->isKindOf("Slash") && player->getPhase() == Player::Play) {
-                QSet<QString> s = player->property("chixin").toString().split("+").toSet();
+                QSet<QString> s = qListToSet(player->property("chixin").toString().split("+"));
                 foreach(ServerPlayer *p, use.to)
                     s.insert(p->objectName());
 
-                QStringList l = s.toList();
+                QStringList l = s.values();
                 room->setPlayerProperty(player, "chixin", l.join("+"));
             }
         } else if (player->getPhase() == Player::Play)

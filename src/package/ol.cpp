@@ -2539,9 +2539,9 @@ void OlRendeCard::use(Room *room, ServerPlayer *source, QList<ServerPlayer *> &t
     if (old_value < 2 && new_value >= 2)
         room->recover(source, RecoverStruct(source));
 
-    QSet<QString> rende_prop = source->property("olrende").toString().split("+").toSet();
+    QSet<QString> rende_prop = qListToSet(source->property("olrende").toString().split("+"));
     rende_prop.insert(target->objectName());
-    room->setPlayerProperty(source, "olrende", QStringList(rende_prop.toList()).join("+"));
+    room->setPlayerProperty(source, "olrende", QStringList(rende_prop.values()).join("+"));
 }
 
 class OlRendeVS : public ViewAsSkill

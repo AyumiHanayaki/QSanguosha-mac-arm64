@@ -79,8 +79,8 @@ struct ManualSkill
                 baseName.remove(0, prefix.length());
         }
 
-        QTextCodec *codec = QTextCodec::codecForName("GBK");
-        translatedBytes = codec->fromUnicode(Sanguosha->translate(skill->objectName()));
+        QStringEncoder codec("GBK");
+        translatedBytes = codec.encode(Sanguosha->translate(skill->objectName()));
 
         printf("%s:%d", skill->objectName().toLocal8Bit().constData(), translatedBytes.length());
     }
@@ -269,7 +269,7 @@ Engine::Engine(bool isManualMode)
             QFile file(QString("manual/Chapter%1.lua").arg(upper));
             if (file.open(QFile::WriteOnly | QFile::Truncate)) {
                 QTextStream stream(&file);
-                stream.setCodec(QTextCodec::codecForName("UTF-8"));
+                stream.setEncoding(QStringConverter::Utf8);
 
                 ManualSkillList list;
                 while (iter != allSkills.end()) {
@@ -289,7 +289,7 @@ Engine::Engine(bool isManualMode)
 
                 stream << translate("Manual_Head").arg(upper).arg(info)
                           .arg(getVersion())
-                       << endl;
+                       << Qt::endl;
 
                 for (QList<ManualSkill *>::iterator it = list.begin();
                      it < list.end(); ++it) {
@@ -305,7 +305,7 @@ Engine::Engine(bool isManualMode)
                               .arg(translate(skill->skill->objectName()))
                               .arg(generals.join(" "))
                               .arg(skill->skill->getDescription())
-                           << endl << endl;
+                           << Qt::endl << Qt::endl;
                 }
 
                 list.clear();
@@ -455,7 +455,7 @@ void Engine::addPackage(Package *package)
 
     package->setParent(this);
     sp_convert_pairs.unite(package->getConvertPairs());
-    patterns.unite(package->getPatterns());
+    patterns.insert(package->getPatterns());
     related_skills.unite(package->getRelatedSkills());
 
     QList<Card *> all_cards = package->findChildren<Card *>();
@@ -538,7 +538,7 @@ QStringList Engine::getBanPackages() const
     if (qApp->arguments().contains("-server"))
         return Config.BanPackages;
     else
-        return ban_package.toList();
+        return ban_package.values();
 }
 
 QList<const Package *> Engine::getPackages() const
@@ -1037,10 +1037,10 @@ QString Engine::getModeName(const QString &mode) const
 int Engine::getPlayerCount(const QString &mode) const
 {
     if (modes.contains(mode) || isNormalGameMode(mode)) { // hidden pz settings?
-        QRegExp rx("(\\d+)");
-        int index = rx.indexIn(mode);
-        if (index != -1)
-            return rx.capturedTexts().first().toInt();
+        QRegularExpression rx("(\\d+)", QRegularExpression::UseUnicodePropertiesOption);
+        QRegularExpressionMatch match = rx.match(mode);
+        if (match.hasMatch())
+            return match.captured(0).toInt();
     } else {
         // scenario mode
         const Scenario *scenario = getScenario(mode);
@@ -1251,25 +1251,25 @@ QStringList Engine::getLimitedGeneralNames(const QString &kingdom) const
 QStringList Engine::getRandomGenerals(int count, const QSet<QString> &ban_set, const QString &kingdom) const
 {
     QStringList all_generals = getLimitedGeneralNames(kingdom);
-    QSet<QString> general_set = all_generals.toSet();
+    QSet<QString> general_set = qListToSet(all_generals);
 
     Q_ASSERT(all_generals.count() >= count);
 
     if (Config.EnableBasara)
-        general_set = general_set.subtract(Config.value("Banlist/Basara", "").toStringList().toSet());
+        general_set = general_set.subtract(qListToSet(Config.value("Banlist/Basara", "").toStringList()));
     if (Config.EnableHegemony)
-        general_set = general_set.subtract(Config.value("Banlist/Hegemony", "").toStringList().toSet());
+        general_set = general_set.subtract(qListToSet(Config.value("Banlist/Hegemony", "").toStringList()));
     if (ServerInfo.GameMode == "04_boss")
-        general_set = general_set.subtract(Config.value("Banlist/BossMode", "").toStringList().toSet());
+        general_set = general_set.subtract(qListToSet(Config.value("Banlist/BossMode", "").toStringList()));
 
     if (isNormalGameMode(ServerInfo.GameMode)
         || ServerInfo.GameMode.contains("_mini_")
         || ServerInfo.GameMode == "custom_scenario")
-        general_set.subtract(Config.value("Banlist/Roles", "").toStringList().toSet());
+        general_set.subtract(qListToSet(Config.value("Banlist/Roles", "").toStringList()));
 
     godLottery(general_set);
 
-    all_generals = general_set.subtract(ban_set).toList();
+    all_generals = general_set.subtract(ban_set).values();
 
     // shuffle them
     qShuffle(all_generals);
@@ -1551,7 +1551,7 @@ void Engine::godLottery(QStringList &list) const
 
 void Engine::godLottery(QSet<QString> &generalSet) const
 {
-	QStringList list = generalSet.toList();
+	QStringList list = generalSet.values();
 	godLottery(list);
-	generalSet = list.toSet();
+	generalSet = qListToSet(list);
 }

@@ -16,7 +16,9 @@
 #include <QtGui>
 #include <QtWidgets>
 
-#ifndef Q_OS_WINRT
+#include "src/core/qt6compat.h"
+
+#if !defined(Q_OS_WINRT) && !defined(QSGS_NO_QTQUICK1) // QSGS_NO_QTQUICK1: QtQuick 1 (QDeclarative) does not exist in Qt 6, see PHASE1-REPORT
 #include <QtDeclarative>
 #endif
 

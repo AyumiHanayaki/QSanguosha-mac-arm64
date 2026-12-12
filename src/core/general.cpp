@@ -123,7 +123,7 @@ QList<const Skill *> General::getVisibleSkillList() const
 
 QSet<const Skill *> General::getVisibleSkills() const
 {
-    return getVisibleSkillList().toSet();
+    return qListToSet(getVisibleSkillList());
 }
 
 QSet<const TriggerSkill *> General::getTriggerSkills() const

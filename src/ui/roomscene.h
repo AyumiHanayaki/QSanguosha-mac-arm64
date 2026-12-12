@@ -36,7 +36,7 @@ class ChatWidget;
 class QSanSelectableItem;
 class EffectAnimation;
 
-#ifndef Q_OS_WINRT
+#if !defined(Q_OS_WINRT) && !defined(QSGS_NO_QTQUICK1) // QSGS_NO_QTQUICK1: QtQuick 1 (QDeclarative) does not exist in Qt 6, see PHASE1-REPORT
 #include <QDeclarativeEngine>
 #include <QDeclarativeContext>
 #include <QDeclarativeComponent>
@@ -380,7 +380,7 @@ private:
 
     void recorderAutoSave();
 
-#ifndef Q_OS_WINRT
+#if !defined(Q_OS_WINRT) && !defined(QSGS_NO_QTQUICK1) // QSGS_NO_QTQUICK1: QtQuick 1 (QDeclarative) does not exist in Qt 6, see PHASE1-REPORT
     // for animation effects
     QDeclarativeEngine *_m_animationEngine;
     QDeclarativeContext *_m_animationContext;

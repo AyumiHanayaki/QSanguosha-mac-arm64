@@ -156,7 +156,7 @@ QStringList GeneralSelector::arrange3v3(ServerPlayer *player)
     arranged = arranged.mid(0, 3);
 
     qSort(arranged.begin(), arranged.end(), CompareByMaxHp);
-    arranged.swap(0, 1);
+    arranged.swapItemsAt(0, 1);
 
     return arranged;
 }
@@ -226,19 +226,19 @@ void GeneralSelector::loadFirstGeneralTable(const QString &role)
 
 void GeneralSelector::loadSecondGeneralTable()
 {
-    QRegExp rx("(\\w+)\\s+(\\w+)\\s+(\\d+)");
+    QRegularExpression rx(QRegularExpression::anchoredPattern("(\\w+)\\s+(\\w+)\\s+(\\d+)"), QRegularExpression::UseUnicodePropertiesOption);
     QFile file("etc/double-generals.txt");
     if (file.open(QIODevice::ReadOnly)) {
         QTextStream stream(&file);
         while (!stream.atEnd()) {
             QString line = stream.readLine();
-            if (!rx.exactMatch(line))
+            QRegularExpressionMatch match = rx.match(line);
+            if (!match.hasMatch())
                 continue;
 
-            QStringList texts = rx.capturedTexts();
-            QString first = texts.at(1);
-            QString second = texts.at(2);
-            int value = texts.at(3).toInt();
+            QString first = match.captured(1);
+            QString second = match.captured(2);
+            int value = match.captured(3).toInt();
 
             QString key = QString("%1+%2").arg(first).arg(second);
             second_general_table.insert(key, value);
@@ -268,22 +268,22 @@ void GeneralSelector::load3v3Table()
 
 void GeneralSelector::load1v1Table()
 {
-    QRegExp rx("(\\w+)\\s+(\\d+)\\s*(\\*)?");
+    QRegularExpression rx(QRegularExpression::anchoredPattern("(\\w+)\\s+(\\d+)\\s*(\\*)?"), QRegularExpression::UseUnicodePropertiesOption);
     QFile file("etc/1v1-priority.txt");
     if (file.open(QIODevice::ReadOnly)) {
         QTextStream stream(&file);
         while (!stream.atEnd()) {
             QString line = stream.readLine();
-            if (!rx.exactMatch(line))
+            QRegularExpressionMatch match = rx.match(line);
+            if (!match.hasMatch())
                 continue;
 
-            QStringList texts = rx.capturedTexts();
-            QString name = texts.at(1);
-            int priority = texts.at(2).toInt();
+            QString name = match.captured(1);
+            int priority = match.captured(2).toInt();
 
             priority_1v1_table.insert(name, priority);
 
-            if (!texts.at(3).isEmpty())
+            if (!match.captured(3).isEmpty())
                 sacrifice << name;
         }
 

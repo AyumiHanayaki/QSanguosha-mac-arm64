@@ -5,6 +5,7 @@
 #include "skill.h"
 #include "room-state.h"
 #include "protocol.h"
+#include "clientplayer.h" // Qt 6 moc needs the complete type for signal/slot arguments
 
 class Recorder;
 class Replayer;
@@ -267,7 +268,7 @@ private:
     void updatePileNum();
     QString setPromptList(const QStringList &text);
     QString _processCardPattern(const QString &pattern);
-    void commandFormatWarning(const QString &str, const QRegExp &rx, const char *command);
+    void commandFormatWarning(const QString &str, const QRegularExpression &rx, const char *command);
 
     bool _loseSingleCard(int card_id, CardsMoveStruct move);
     bool _getSingleCard(int card_id, CardsMoveStruct move);

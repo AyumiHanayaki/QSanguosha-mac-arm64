@@ -93,3 +93,4 @@ src/bot_version.cpp
 *.ipch
 serverlist.log
 record/
+/build*/

@@ -717,7 +717,7 @@ bool Room::doBroadcastRequest(QList<ServerPlayer *> &players, QSanProtocol::Comm
     foreach(ServerPlayer *player, players)
         doRequest(player, command, player->m_commandArgs, timeOut, false);
 
-    QTime timer;
+    QElapsedTimer timer;
     time_t remainTime = timeOut;
     timer.start();
     foreach (ServerPlayer *player, players) {
@@ -754,7 +754,7 @@ ServerPlayer *Room::doBroadcastRaceRequest(QList<ServerPlayer *> &players, QSanP
 ServerPlayer *Room::getRaceResult(QList<ServerPlayer *> &players, QSanProtocol::CommandType, time_t timeOut,
     ResponseVerifyFunction validateFunc, void *funcArg)
 {
-    QTime timer;
+    QElapsedTimer timer;
     timer.start();
     bool validResult = false;
     for (int i = 0; i < players.size(); i++) {
@@ -1155,7 +1155,7 @@ bool Room::_askForNullification(const Card *trick, ServerPlayer *from, ServerPla
     sendLog(log);
     useCard(CardUseStruct(card, repliedPlayer, QList<ServerPlayer *>()));
 
-    QVariant _card = card;
+    QVariant _card = bool(card); // Qt 5 behaviour kept (implicit pointer -> bool), see PHASE1-REPORT
     if (thread->trigger(NullificationEffect, this, repliedPlayer, _card))
         return _askForNullification(trick, from, to, positive, aiHelper);
 
@@ -2224,7 +2224,7 @@ void Room::prepareForStart()
                     ServerPlayer *player = findChild<ServerPlayer *>(name);
                     setPlayerProperty(player, "role", role);
 
-                    m_players.swap(i, m_players.indexOf(player));
+                    m_players.swapItemsAt(i, m_players.indexOf(player));
                 }
             }
         } else if (mode == "04_1v3" || mode == "04_boss") {
@@ -2976,7 +2976,7 @@ void Room::swapSeat(ServerPlayer *a, ServerPlayer *b)
     int seat1 = m_players.indexOf(a);
     int seat2 = m_players.indexOf(b);
 
-    m_players.swap(seat1, seat2);
+    m_players.swapItemsAt(seat1, seat2);
 
     QStringList player_circle;
     foreach(ServerPlayer *player, m_players)
@@ -5093,7 +5093,7 @@ void Room::askForGuanxing(ServerPlayer *zhuge, const QList<int> &cards, Guanxing
     }
 
     bool length_equal = top_cards.length() + bottom_cards.length() == cards.length();
-    bool result_equal = top_cards.toSet() + bottom_cards.toSet() == cards.toSet();
+    bool result_equal = qListToSet(top_cards) + qListToSet(bottom_cards) == qListToSet(cards);
     if (!length_equal || !result_equal) {
         if (guanxing_type == GuanxingDownOnly) {
             bottom_cards = cards;
@@ -5936,7 +5936,7 @@ QString Room::askForRole(ServerPlayer *player, const QStringList &roles, const Q
     tryPause();
     notifyMoveFocus(player, S_COMMAND_CHOOSE_ROLE_3V3);
 
-    QStringList squeezed = roles.toSet().toList();
+    QStringList squeezed = qListToSet(roles).values();
 
     JsonArray arg;
     arg << scheme << JsonUtils::toJsonArray(squeezed);

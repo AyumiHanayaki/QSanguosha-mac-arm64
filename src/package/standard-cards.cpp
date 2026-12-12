@@ -495,7 +495,7 @@ public:
         CardUseStruct use = data.value<CardUseStruct>();
         if (use.card->isKindOf("Slash")) {
             bool do_anim = false;
-            foreach (ServerPlayer *p, use.to.toSet()) {
+            foreach (ServerPlayer *p, qListToSet(use.to)) {
                 if (p->getMark("Equips_of_Others_Nullified_to_You") == 0) {
                     do_anim = (p->getArmor() && p->hasArmorEffect(p->getArmor()->objectName())) || p->hasSkills("bazhen|linglong|bossmanjia");
                     p->addQinggangTag(use.card);

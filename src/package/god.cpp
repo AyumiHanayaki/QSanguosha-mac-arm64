@@ -310,9 +310,9 @@ bool GreatYeyanCard::targetsFeasible(const QList<const Player *> &targets, const
 
     //We can only assign 2 damage to one player
     //If we select only one target only once, we assign 3 damage to the target
-    if (targets.toSet().size() == 1)
+    if (qListToSet(targets).size() == 1)
         return true;
-    else if (targets.toSet().size() == 2)
+    else if (qListToSet(targets).size() == 2)
         return targets.size() == 3;
     return false;
 }
@@ -789,7 +789,7 @@ void QixingCard::onUse(Room *room, const CardUseStruct &card_use) const
     QList<int> subCards = card_use.card->getSubcards();
     QList<int> to_handcard;
     QList<int> to_pile;
-    foreach (int id, (subCards + pile).toSet()) {
+    foreach (int id, qListToSet(subCards + pile)) {
         if (!subCards.contains(id))
             to_handcard << id;
         else if (!pile.contains(id))
@@ -813,7 +813,7 @@ void QixingCard::onUse(Room *room, const CardUseStruct &card_use) const
     LogMessage log;
     log.type = "#QixingExchange";
     log.from = card_use.from;
-    log.arg = to_pile.length();
+    log.arg = QChar(int(to_pile.length())); // Qt 5 behaviour kept (implicit int -> QChar), see PHASE1-REPORT
     log.arg2 = "qixing";
     room->sendLog(log);
 }

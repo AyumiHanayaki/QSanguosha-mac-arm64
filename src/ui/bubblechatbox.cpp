@@ -46,7 +46,7 @@ void BubbleChatBox::paint(QPainter *painter, const QStyleOptionGraphicsItem *, Q
 
 QPainterPath BubbleChatBox::shape() const
 {
-    QRegion maskRegion(backgroundPixmap.mask().scaled(rect.size().toSize()));
+    QRegion maskRegion(QBitmap::fromPixmap(backgroundPixmap.mask().scaled(rect.size().toSize())));
     QPainterPath path;
     path.addRegion(maskRegion);
     return path;
@@ -61,7 +61,7 @@ void BubbleChatBox::setText(const QString &text)
 
     QFontMetrics fontMetrics(chatLabel->font());
     int imageCount = text.count("</img>");
-    int width = qAbs(fontMetrics.width(plainText)) + imageCount * ChatFaceWidth;
+    int width = qAbs(fontMetrics.horizontalAdvance(plainText)) + imageCount * ChatFaceWidth;
     int lineCount = 1;
     if (width > PixelsPerLine) {
         lineCount = width / PixelsPerLine;

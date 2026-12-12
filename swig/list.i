@@ -16,13 +16,18 @@ public:
     QList<T> mid(int pos, int length = -1) const;
     int indexOf(const T &value, int from = 0);
     void replace(int i, const T &value);
-    void swap(int i, int j);
 };
 
 %extend QList {
     T at(int i) const
     {
         return $self->value(i);
+    }
+
+    // Qt 6 renamed QList::swap(int, int) to swapItemsAt; keep the Lua name.
+    void swap(int i, int j)
+    {
+        $self->swapItemsAt(i, j);
     }
 }
 

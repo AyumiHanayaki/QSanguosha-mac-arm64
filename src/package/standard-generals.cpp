@@ -2260,7 +2260,7 @@ public:
                         wushuang_tag << to->objectName();
                     player->tag["Wushuang_" + use.card->toString()] = wushuang_tag;
                 }
-                foreach (ServerPlayer *p, use.to.toSet()) {
+                foreach (ServerPlayer *p, qListToSet(use.to)) {
                     if (TriggerSkill::triggerable(p)) {
                         room->broadcastSkillInvoke(objectName(), index);
                         room->sendCompulsoryTriggerLog(p, objectName());
