@@ -2531,14 +2531,14 @@ function SmartAI:askForChoice(skill_name, choices, data)
     elseif type(choice) == "function" then
         return choice(self, choices, data)
     else
-        local skill = sgs.Sanguosha:getSkill(skill_name)
-        if skill and choices:match(skill:getDefaultChoice(self.player)) then
-            return skill:getDefaultChoice(self.player)
-        else
+        -- (Skill::getDefaultChoice no longer exists in the engine; calling
+        -- it raised a Lua error here for every choice without an AI entry.)
+        do
             local choice_table = choices:split("+")
             for index, achoice in ipairs(choice_table) do
                 if achoice == "benghuai" then table.remove(choice_table, index) break end
             end
+            if #choice_table == 0 then return choices end
             local r = math.random(1, #choice_table)
             return choice_table[r]
         end
