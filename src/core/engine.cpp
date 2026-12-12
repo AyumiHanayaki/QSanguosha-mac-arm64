@@ -222,7 +222,7 @@ Engine::Engine(bool isManualMode)
     _loadModScenarios();
     m_customScene = new CustomScenario;
 
-    connect(qApp, SIGNAL(aboutToQuit()), this, SLOT(deleteLater()));
+    connect(QCoreApplication::instance(), SIGNAL(aboutToQuit()), this, SLOT(deleteLater()));
 
     if (!DoLuaScript(lua, "lua/sanguosha.lua")) exit(1);
 
@@ -535,7 +535,7 @@ void Engine::addBanPackage(const QString &package_name)
 
 QStringList Engine::getBanPackages() const
 {
-    if (qApp->arguments().contains("-server"))
+    if (QCoreApplication::arguments().contains("-server"))
         return Config.BanPackages;
     else
         return ban_package.values();

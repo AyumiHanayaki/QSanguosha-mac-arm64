@@ -217,7 +217,7 @@ static void applySimConfig(const QStringList &args, const QString &mode)
 
 int qsgsRunSimulation()
 {
-    QStringList args = qApp->arguments();
+    QStringList args = QCoreApplication::arguments();
     const QString mode = argValue(args, "--mode", "08p");
     const uint firstSeed = argValue(args, "--seed", "1").toUInt();
     const int count = argValue(args, "--count", "1").toInt();
@@ -247,7 +247,7 @@ int qsgsRunSimulation()
         QElapsedTimer gameClock;
         gameClock.start();
 
-        Room *room = new Room(qApp, mode);
+        Room *room = new Room(QCoreApplication::instance(), mode);
         if (!room->getLuaState()) {
             out(QString("SIM ERROR seed=%1 lua state failed").arg(seed));
             return 3;
@@ -329,7 +329,7 @@ int qsgsRunSimulation()
 // ------------------------------------------------------------------ -simgui
 void qsgsStartSimulationGui(MainWindow *mainWindow)
 {
-    QStringList args = qApp->arguments();
+    QStringList args = QCoreApplication::arguments();
     const QString mode = argValue(args, "--mode", "08p");
     const uint seed = argValue(args, "--seed", "1").toUInt();
     const int timeoutSec = argValue(args, "--timeout", "300").toInt();

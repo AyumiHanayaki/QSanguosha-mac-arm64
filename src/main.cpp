@@ -60,11 +60,11 @@ int main(int argc, char *argv[])
         // Game data (lua/, image/, audio/, ...) lives in the bundle's
         // Contents/Resources; fall back to the old layout (data next to the
         // executable in Contents/MacOS) if it is not there.
-        QDir resources(qApp->applicationDirPath() + "/../Resources");
+        QDir resources(QCoreApplication::applicationDirPath() + "/../Resources");
         if (resources.exists("lua/config.lua"))
             QDir::setCurrent(resources.absolutePath());
         else
-            QDir::setCurrent(qApp->applicationDirPath());
+            QDir::setCurrent(QCoreApplication::applicationDirPath());
     }
 #endif
 #endif
@@ -74,7 +74,7 @@ int main(int argc, char *argv[])
     if (dir.exists() && (dir.exists(QString("config.lua")))) {
         // things look good and use current dir
     } else {
-        QDir::setCurrent(qApp->applicationFilePath().replace("games", "share"));
+        QDir::setCurrent(QCoreApplication::applicationFilePath().replace("games", "share"));
     }
 #endif
 
@@ -85,21 +85,24 @@ int main(int argc, char *argv[])
     qt_translator.load("qt_zh_CN.qm");
     translator.load("sanguosha.qm");
 
-    qApp->installTranslator(&qt_translator);
-    qApp->installTranslator(&translator);
+    QCoreApplication::installTranslator(&qt_translator);
+    QCoreApplication::installTranslator(&translator);
 
     Sanguosha = new Engine;
     Config.init();
-    qApp->setFont(Config.AppFont);
+    // -server/-sim run on a plain QCoreApplication: QApplication::setFont
+    // there dereferences uninitialised GUI state and crashes under Qt 6.
+    if (qobject_cast<QApplication *>(QCoreApplication::instance()))
+        QApplication::setFont(Config.AppFont);
     BanPair::loadBanPairs();
 
 #ifdef QSGS_SIM_HARNESS
-    if (qApp->arguments().contains("-sim"))
+    if (QCoreApplication::arguments().contains("-sim"))
         return qsgsRunSimulation();
 #endif
 
-    if (qApp->arguments().contains("-server")) {
-        Server *server = new Server(qApp);
+    if (QCoreApplication::arguments().contains("-server")) {
+        Server *server = new Server(QCoreApplication::instance());
         printf("Server is starting on port %u\n", Config.ServerPort);
 
         if (server->listen())
@@ -109,7 +112,7 @@ int main(int argc, char *argv[])
             printf("Starting failed!\n");
         }
 
-        return qApp->exec();
+        return QCoreApplication::exec();
     }
 
     QFile file("qss/sanguosha.qss");

@@ -47,9 +47,9 @@ void Settings::init()
 {
     lua_State *lua = Sanguosha->getLuaState();
 #ifdef QSGS_SIM_HARNESS
-    if (!qApp->arguments().contains("-server") && !qApp->arguments().contains("-sim")) {
+    if (!QCoreApplication::arguments().contains("-server") && !QCoreApplication::arguments().contains("-sim")) {
 #else
-    if (!qApp->arguments().contains("-server")) {
+    if (!QCoreApplication::arguments().contains("-server")) {
 #endif
         QString font_path = value("DefaultFontPath", "font/simli.ttf").toString();
         QStringList candidates;
