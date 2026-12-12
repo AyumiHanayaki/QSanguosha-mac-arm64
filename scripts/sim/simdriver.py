@@ -423,6 +423,8 @@ class Runner:
                 "gs_resolved": sum(r.get("gs", 0) for r in recs),
                 "seconds": round(secs, 1), "games_per_min": round(len(recs) / secs * 60, 2),
                 "jobs_parallel": self.args.jobs, "finished_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "head": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=SRC_ROOT,
+                                       capture_output=True, text=True).stdout.strip(),
             }
             with open(batches_path, "a") as f:
                 f.write(json.dumps(summary) + "\n")
