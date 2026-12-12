@@ -10,6 +10,15 @@ Recorder::Recorder(QObject *parent)
     watch.start();
 }
 
+QString Recorder::recordDir()
+{
+#ifdef Q_OS_MAC
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/record";
+#else
+    return QDir::currentPath() + "/record";
+#endif
+}
+
 void Recorder::record(const char *line)
 {
     recordLine(line);

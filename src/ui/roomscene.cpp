@@ -4853,9 +4853,9 @@ void RoomScene::recorderAutoSave()
             return;
     }
 
-    QString path=QDir::currentPath()+"/record";
-    if(!QDir(path).exists())
-        QDir().mkpath(path);
+    QString path = Recorder::recordDir();
+    if (!QDir().mkpath(path))
+        return;
     QString filename=path+"/"+QDateTime::currentDateTime().toString("yyyy年MM月dd日HH时mm分ss秒")+".txt";
     ClientInstance->save(filename);
 }

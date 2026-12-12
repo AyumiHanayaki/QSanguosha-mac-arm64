@@ -44,6 +44,10 @@ int main(int argc, char *argv[])
     QCoreApplication::addLibraryPath(QCoreApplication::applicationDirPath() + "/plugins");
 
 #ifdef Q_OS_MAC
+    // Pin the name used by QStandardPaths::AppDataLocation so game records go
+    // to ~/Library/Application Support/QSanguosha (no organizationName is set,
+    // so no extra path component). QSettings uses explicit names in Settings.
+    QCoreApplication::setApplicationName("QSanguosha");
 #ifdef QT_NO_DEBUG
     {
         // Game data (lua/, image/, audio/, ...) lives in the bundle's

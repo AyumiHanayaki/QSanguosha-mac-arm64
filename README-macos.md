@@ -67,10 +67,11 @@ ditto dist/QSanguosha.app /Applications/QSanguosha.app
 |---|---|
 | 游戏数据（图片、音效、Lua 脚本、字体…） | `QSanguosha.app/Contents/Resources/` |
 | 设置（原 Windows 版的 config.ini） | `~/Library/Preferences/` 下名字含 `QSanguosha` 的 `.plist` 文件 |
-| 自动保存的对局记录 | `QSanguosha.app/Contents/Resources/record/` |
+| 自动保存的对局记录 | `~/Library/Application Support/QSanguosha/record/` |
 
-注意：重新构建会用新的 app 整个替换 `dist/QSanguosha.app`，其中 `record/` 里的对局记录也会被替换掉，需要保留的请先拷出来。
-设置文件不在 app 里，不受影响。
+对局记录和设置都不在 app 里，重新构建、替换或删除 `QSanguosha.app` 都不会影响它们。
+菜单里的「录像回放」「录像转换」「对局分析」打开文件时，默认定位到上面的对局记录目录（「录像回放」「录像转换」在你选过一次文件后会改为记住上次的目录）。
+在 Finder 里打开：按 ⇧⌘G，粘贴 `~/Library/Application Support/QSanguosha/record`。
 
 ## 五、常见问题
 

@@ -13,6 +13,12 @@ public:
     static QImage TXT2PNG(QByteArray data);
     static QByteArray PNG2TXT(const QString filename);
 
+    // Directory for auto-saved game records. On macOS this is
+    // <AppDataLocation>/record (~/Library/Application Support/QSanguosha/record)
+    // because the working directory is the read-only app bundle; elsewhere it
+    // stays <cwd>/record as upstream.
+    static QString recordDir();
+
     bool save(const QString &filename) const;
     void recordLine(const QString &line);
     QList<QByteArray> getRecords() const;

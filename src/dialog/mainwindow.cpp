@@ -243,7 +243,11 @@ void MainWindow::startConnection()
 
 void MainWindow::on_actionReplay_triggered()
 {
+#ifdef Q_OS_MAC
+    QString location = Recorder::recordDir();
+#else
     QString location = QStandardPaths::writableLocation(QStandardPaths::HomeLocation);
+#endif
     QString last_dir = Config.value("LastReplayDir").toString();
     if (!last_dir.isEmpty())
         location = last_dir;
@@ -689,9 +693,14 @@ void MainWindow::on_actionManage_Ban_IP_triggered()
 
 void MainWindow::on_actionReplay_file_convert_triggered()
 {
+    QString location = Config.value("LastReplayDir").toString();
+#ifdef Q_OS_MAC
+    if (location.isEmpty())
+        location = Recorder::recordDir();
+#endif
     QString filename = QFileDialog::getOpenFileName(this,
         tr("Please select a replay file"),
-        Config.value("LastReplayDir").toString(),
+        location,
         tr("Pure text replay file (*.txt);; Image replay file (*.png)"));
 
     if (filename.isEmpty())
@@ -731,7 +740,11 @@ void MainWindow::on_actionReplay_file_convert_triggered()
 
 void MainWindow::on_actionRecord_analysis_triggered()
 {
+#ifdef Q_OS_MAC
+    QString location = Recorder::recordDir();
+#else
     QString location = QStandardPaths::writableLocation(QStandardPaths::HomeLocation);
+#endif
     QString filename = QFileDialog::getOpenFileName(this,
         tr("Load replay record"),
         location,
