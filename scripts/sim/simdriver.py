@@ -247,7 +247,7 @@ class Runner:
         shutil.rmtree(cfgdir, ignore_errors=True)
         with open(logpath, "rb") as f:
             text = f.read().decode("utf-8", "replace")
-        m = re.search(r"Program (?:received|terminated with) signal (\w+)", text)
+        m = re.search(r"(?:received|terminated with|stopped with) signal (\w+)", text)
         return {"cmd": "simdriver replay: -%s --mode %s --seed %d --count %d" % (
                     "simgui" if job.get("gui") else "sim", job["mode"], start, count),
                 "signal": m.group(1) if m else None,
