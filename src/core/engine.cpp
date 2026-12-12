@@ -651,6 +651,9 @@ int Engine::getGeneralCount(bool include_banned, const QString &kingdom) const
         else if (ServerInfo.EnableHegemony
             && Config.value("Banlist/Hegemony").toStringList().contains(general->objectName()))
             isBanned = true;
+        else if (ServerInfo.GameMode == "04_boss"
+            && Config.value("Banlist/BossMode").toStringList().contains(general->objectName()))
+            isBanned = true; // getRandomGenerals() excludes these too
         if (include_banned || !isBanned)
             total++;
     }
