@@ -8,20 +8,41 @@ public:
     void prepend(const T &elem);
     bool isEmpty() const;
     bool contains(const T &value) const;
-    T first() const;
-    T last() const;
-    void removeAt(int i);
     int removeAll(const T &value);
     bool removeOne(const T &value);
     QList<T> mid(int pos, int length = -1) const;
     int indexOf(const T &value, int from = 0);
-    void replace(int i, const T &value);
 };
 
+// Bounds-checked like at(): Lua scripts call these on lists that can be
+// empty, and QList's own first()/last()/removeAt()/replace() are undefined
+// behaviour there (Q_ASSERT only in debug builds; release reads garbage).
 %extend QList {
     T at(int i) const
     {
         return $self->value(i);
+    }
+
+    T first() const
+    {
+        return $self->value(0);
+    }
+
+    T last() const
+    {
+        return $self->value($self->length() - 1);
+    }
+
+    void removeAt(int i)
+    {
+        if (i >= 0 && i < $self->length())
+            $self->removeAt(i);
+    }
+
+    void replace(int i, const T &value)
+    {
+        if (i >= 0 && i < $self->length())
+            $self->replace(i, value);
     }
 
     // Qt 6 renamed QList::swap(int, int) to swapItemsAt; keep the Lua name.
