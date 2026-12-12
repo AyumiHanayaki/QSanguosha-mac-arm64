@@ -224,7 +224,7 @@ sgs.ai_skill_discard["olchenqing"] = function(self, discard_num, min_num, option
             help = true
         end
     end
-    local cards = self.room:getCards("he")
+    local cards = self.player:getCards("he")
     cards = sgs.QList2Table(cards)
     self:sortByKeepValue(cards)
     if help then
