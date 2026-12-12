@@ -97,3 +97,5 @@ record/
 
 # macOS build script (the blanket *.sh rule above would ignore it)
 !/scripts/*.sh
+/dist/
+/build-macos.log

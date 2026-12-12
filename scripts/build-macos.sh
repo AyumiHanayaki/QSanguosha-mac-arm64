@@ -101,7 +101,9 @@ setup_brew() {
        then follow the 'Next steps' it prints to add brew to your PATH,
        open a new Terminal window, and run this script again."
     fi
-    eval "$("$brew_bin" shellenv)"
+    local brew_env
+    brew_env="$("$brew_bin" shellenv)" || die "'$brew_bin shellenv' failed; Homebrew looks broken. Try: brew doctor"
+    eval "$brew_env"
     BREW_PREFIX="$(brew --prefix)"
     info "brew: $brew_bin ($(brew --version | head -n1)), prefix $BREW_PREFIX"
     if [[ "$BREW_PREFIX" != "/opt/homebrew" ]]; then
