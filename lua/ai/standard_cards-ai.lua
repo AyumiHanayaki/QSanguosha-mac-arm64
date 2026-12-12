@@ -1118,7 +1118,7 @@ sgs.weapon_range.IceSword = 2
 sgs.weapon_range.GudingBlade = 2
 sgs.weapon_range.Axe = 3
 sgs.weapon_range.Blade = 3
-sgs.weapon_range.spear = 3
+sgs.weapon_range.Spear = 3
 sgs.weapon_range.Halberd = 4
 sgs.weapon_range.KylinBow = 5
 
@@ -1503,7 +1503,7 @@ function sgs.ai_weapon_value.spear(self, enemy, player)
 end
 
 function sgs.ai_slash_weaponfilter.fan(self, to, player)
-	return player:distanceTo(to) <= math.max(sgs.weapon_range.fan, player:getAttackRange())
+	return player:distanceTo(to) <= math.max(sgs.weapon_range.Fan, player:getAttackRange())
 		and to:hasArmorEffect("vine")
 end
 

@@ -18,7 +18,7 @@ sgs.ai_use_value.FireSlash = 4.6
 sgs.ai_keep_value.FireSlash = 3.63
 sgs.ai_use_priority.FireSlash = 2.5
 
-sgs.weapon_range.fan = 4
+sgs.weapon_range.Fan = 4
 sgs.ai_use_priority.fan = 2.655
 sgs.ai_use_priority.Vine = 0.95
 
