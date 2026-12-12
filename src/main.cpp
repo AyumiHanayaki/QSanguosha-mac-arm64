@@ -7,6 +7,9 @@
 #include "audio.h"
 #include "serverplayer.h"
 #include "engine.h"
+#ifdef QSGS_SIM_HARNESS
+#include "sim/simharness.h"
+#endif
 
 #if defined(WIN32) && defined(VS2010)
 #include "breakpad/client/windows/handler/exception_handler.h"
@@ -33,6 +36,10 @@ int main(int argc, char *argv[])
 #endif
     if (argc > 1 && strcmp(argv[1], "-server") == 0) {
         new QCoreApplication(argc, argv);
+#ifdef QSGS_SIM_HARNESS
+    } else if (argc > 1 && strcmp(argv[1], "-sim") == 0) {
+        new QCoreApplication(argc, argv);
+#endif
     } else if (argc > 1 && strcmp(argv[1], "-manual") == 0) {
         new QCoreApplication(argc, argv);
         Sanguosha = new Engine(true);
@@ -86,6 +93,11 @@ int main(int argc, char *argv[])
     qApp->setFont(Config.AppFont);
     BanPair::loadBanPairs();
 
+#ifdef QSGS_SIM_HARNESS
+    if (qApp->arguments().contains("-sim"))
+        return qsgsRunSimulation();
+#endif
+
     if (qApp->arguments().contains("-server")) {
         Server *server = new Server(qApp);
         printf("Server is starting on port %u\n", Config.ServerPort);
@@ -114,6 +126,11 @@ int main(int argc, char *argv[])
 
     Sanguosha->setParent(main_window);
     main_window->show();
+
+#ifdef QSGS_SIM_HARNESS
+    if (qApp->arguments().contains("-simgui"))
+        qsgsStartSimulationGui(main_window);
+#endif
 
     foreach (QString arg, qApp->arguments()) {
         if (arg.startsWith("-connect:")) {

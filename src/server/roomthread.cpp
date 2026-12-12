@@ -1,4 +1,7 @@
 ﻿#include "roomthread.h"
+#ifdef QSGS_SIM_HARNESS
+#include "sim/simharness.h"
+#endif
 #include "room.h"
 #include "engine.h"
 #include "gamerule.h"
@@ -552,6 +555,9 @@ void RoomThread::_handleTurnBrokenNormal(GameRule *game_rule)
 void RoomThread::run()
 {
     qsrand(QTime(0, 0, 0).secsTo(QTime::currentTime()));
+#ifdef QSGS_SIM_HARNESS
+    qsgsSimSeedThread(room, 2);
+#endif
     Sanguosha->registerRoom(room);
     GameRule *game_rule;
     if (room->getMode() == "04_1v3")

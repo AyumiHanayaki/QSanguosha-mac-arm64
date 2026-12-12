@@ -5,6 +5,9 @@ cmake_minimum_required(VERSION 3.21)
 project(QSanguosha LANGUAGES C CXX)
 
 option(QSGS_AUDIO "Enable audio (Qt Multimedia backend, replaces FMOD Ex)" ON)
+# Bug-hunting only: adds the headless "-sim" AI-vs-AI mode (src/sim). Off for
+# the shipped game.
+option(QSGS_SIM_HARNESS "Build the headless simulation harness (-sim)" OFF)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -60,6 +63,9 @@ set(QSGS_ALL_SOURCES ${QSGS_SOURCES} ${QSGS_HEADERS} ${QSGS_FORMS} ${QSGS_SWIG_W
 if(QSGS_AUDIO)
     list(APPEND QSGS_ALL_SOURCES src/core/audio.cpp)
 endif()
+if(QSGS_SIM_HARNESS)
+    list(APPEND QSGS_ALL_SOURCES src/sim/simharness.cpp src/sim/simharness.h)
+endif()
 
 if(APPLE)
     set(MACOSX_BUNDLE_ICON_FILE sgs.icns)
@@ -113,6 +119,9 @@ target_compile_definitions(QSanguosha PRIVATE USING_PCH)
 # does not exist in Qt 6. Until a replacement is chosen it is compiled out,
 # exactly as upstream's own WinRT build did.
 target_compile_definitions(QSanguosha PRIVATE QSGS_NO_QTQUICK1)
+if(QSGS_SIM_HARNESS)
+    target_compile_definitions(QSanguosha PRIVATE QSGS_SIM_HARNESS)
+endif()
 
 if(APPLE)
     target_compile_definitions(QSanguosha PRIVATE MAC)

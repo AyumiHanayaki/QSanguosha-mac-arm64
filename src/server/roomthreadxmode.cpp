@@ -1,4 +1,7 @@
 #include "roomthreadxmode.h"
+#ifdef QSGS_SIM_HARNESS
+#include "sim/simharness.h"
+#endif
 #include "room.h"
 #include "engine.h"
 #include "settings.h"
@@ -19,6 +22,9 @@ void RoomThreadXMode::run()
 {
     // initialize the random seed for this thread
     qsrand(QTime(0, 0, 0).secsTo(QTime::currentTime()));
+#ifdef QSGS_SIM_HARNESS
+    qsgsSimSeedThread(room, 4);
+#endif
 
     QString scheme = Config.value("XMode/RoleChooseX", "Normal").toString();
     assignRoles(scheme);

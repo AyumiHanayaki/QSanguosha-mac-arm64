@@ -1,4 +1,7 @@
 ﻿#include "room.h"
+#ifdef QSGS_SIM_HARNESS
+#include "sim/simharness.h"
+#endif
 #include "engine.h"
 #include "settings.h"
 #include "standard.h"
@@ -2840,6 +2843,9 @@ void Room::run()
 {
     // initialize random seed for later use
     qsrand(QTime(0, 0, 0).secsTo(QTime::currentTime()));
+#ifdef QSGS_SIM_HARNESS
+    qsgsSimSeedThread(this, 1);
+#endif
     Config.AIDelay = Config.OriginAIDelay;
 
     foreach (ServerPlayer *player, m_players) {

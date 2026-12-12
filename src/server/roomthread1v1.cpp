@@ -1,4 +1,7 @@
 #include "roomthread1v1.h"
+#ifdef QSGS_SIM_HARNESS
+#include "sim/simharness.h"
+#endif
 #include "room.h"
 #include "engine.h"
 #include "settings.h"
@@ -20,6 +23,9 @@ void RoomThread1v1::run()
 {
     // initialize the random seed for this thread
     qsrand(QTime(0, 0, 0).secsTo(QTime::currentTime()));
+#ifdef QSGS_SIM_HARNESS
+    qsgsSimSeedThread(room, 3);
+#endif
     QString rule = Config.value("1v1/Rule", "2013").toString();
     int total_num = rule != "Classical" ? 12 : 10;
 

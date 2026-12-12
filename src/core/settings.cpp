@@ -46,7 +46,11 @@ static QString loadFontFamily(const QString &path)
 void Settings::init()
 {
     lua_State *lua = Sanguosha->getLuaState();
+#ifdef QSGS_SIM_HARNESS
+    if (!qApp->arguments().contains("-server") && !qApp->arguments().contains("-sim")) {
+#else
     if (!qApp->arguments().contains("-server")) {
+#endif
         QString font_path = value("DefaultFontPath", "font/simli.ttf").toString();
         QStringList candidates;
         candidates << font_path << "font/simkai.ttf" << "font/simsun.ttf" << "font/DroidSansFallback.ttf";

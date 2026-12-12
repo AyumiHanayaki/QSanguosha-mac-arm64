@@ -1,4 +1,7 @@
 #include "roomthread3v3.h"
+#ifdef QSGS_SIM_HARNESS
+#include "sim/simharness.h"
+#endif
 #include "room.h"
 #include "engine.h"
 #include "ai.h"
@@ -65,6 +68,9 @@ void RoomThread3v3::run()
 {
     // initialize the random seed for this thread
     qsrand(QTime(0, 0, 0).secsTo(QTime::currentTime()));
+#ifdef QSGS_SIM_HARNESS
+    qsgsSimSeedThread(room, 5);
+#endif
 
     QString scheme = Config.value("3v3/RoleChoose", "Normal").toString();
     assignRoles(scheme);

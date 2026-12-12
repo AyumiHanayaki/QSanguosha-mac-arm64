@@ -1,0 +1,436 @@
+// Headless AI-vs-AI simulation harness (bug hunting only, QSGS_SIM_HARNESS).
+//
+//   QSanguosha -sim --mode 08p --seed 1000 --count 10 [--timeout 300]
+//              [--gs-rate 0.0] [--turn-cap 400] [--hegemony] [--2nd]
+//              [--all-packages]
+//
+// Runs <count> complete games one after another in this process, all seats
+// robots, game seed = seed, seed+1, ... Every game prints machine-readable
+// lines starting with "SIM " on stdout (flushed immediately) so a driver can
+// attribute any later crash/sanitizer report to the game that was running.
+//
+// The game is driven by the real Room / RoomThread / AI code, exactly like
+// the standalone server; the harness only creates the room, fills it with
+// robots, zeroes the AI delay and the start countdown, and waits.
+
+#ifdef QSGS_SIM_HARNESS
+
+#include "simharness.h"
+#include "engine.h"
+#include "settings.h"
+#include "room.h"
+#include "roomthread.h"
+#include "serverplayer.h"
+#include "skill.h"
+#include "clientstruct.h"
+#include "standard.h"
+#include "qt6compat.h"
+#include "mainwindow.h"
+#include "server.h"
+#include "client.h"
+#include "clientplayer.h"
+
+#include <QTimer>
+
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QMutex>
+#include <QThread>
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <unistd.h>
+
+namespace {
+
+QMutex g_outMutex;
+
+void out(const QString &line)
+{
+    QMutexLocker locker(&g_outMutex);
+    QByteArray b = line.toUtf8();
+    fwrite(b.constData(), 1, b.size(), stdout);
+    fputc('\n', stdout);
+    fflush(stdout);
+}
+
+struct SimState {
+    std::atomic<int> turns{0};
+    std::atomic<int> gsFinished{0};      // GodSalvation uses that finished resolving
+    std::atomic<int> gsForced{0};        // ... of which forced (virtual card)
+    std::atomic<int> gsGiven{0};         // real GodSalvation cards handed to a player
+    std::atomic<int> gsRecover{0};       // HpRecover events caused by GodSalvation
+    std::atomic<int> luaErrors{0};
+    std::atomic<qint64> lastProgressMs{0};
+    std::atomic<bool> finished{false};
+    double gsRate = 0.0;
+    int turnCap = 400;
+    QString winner;
+    QString currentGeneral;
+    QMutex mutex;
+};
+
+SimState *g_state = nullptr;
+QElapsedTimer g_clock;
+
+// Global, invisible trigger skill: counts GodSalvation resolutions and, in
+// the GodSalvation subset, makes it occur far more often than by chance.
+class SimMonitor : public TriggerSkill
+{
+public:
+    SimMonitor() : TriggerSkill("#qsgs_sim_monitor")
+    {
+        events << TurnStart << EventPhaseStart << CardFinished << HpRecover;
+        global = true;
+    }
+
+    int getPriority(TriggerEvent) const override
+    {
+        return -10;
+    }
+
+    bool trigger(TriggerEvent event, Room *room, ServerPlayer *player, QVariant &data) const override
+    {
+        SimState *st = g_state;
+        if (!st) return false;
+        st->lastProgressMs = g_clock.elapsed();
+
+        if (event == TurnStart) {
+            int t = ++st->turns;
+            {
+                QMutexLocker locker(&st->mutex);
+                st->currentGeneral = player ? player->getGeneralName() : QString();
+            }
+            if (t > st->turnCap) {
+                out(QString("SIM TURNCAP turns=%1").arg(t));
+                room->gameOver(".");
+            }
+        } else if (event == CardFinished) {
+            CardUseStruct use = data.value<CardUseStruct>();
+            if (use.card && use.card->isKindOf("GodSalvation")) {
+                ++st->gsFinished;
+                if (use.card->getSkillName() == "_qsgs_sim")
+                    ++st->gsForced;
+            }
+        } else if (event == HpRecover) {
+            RecoverStruct r = data.value<RecoverStruct>();
+            if (r.card && r.card->isKindOf("GodSalvation"))
+                ++st->gsRecover;
+        } else if (event == EventPhaseStart) {
+            if (st->gsRate > 0 && player && player->isAlive()
+                && player->getPhase() == Player::Play
+                && (qrand() % 10000) < int(st->gsRate * 10000)) {
+                // Half the time hand the player a real GodSalvation from the
+                // piles (the AI decides whether and when to use it, like the
+                // user's game); otherwise force a virtual one right now.
+                int give = -1;
+                if (qrand() % 2 == 0) {
+                    QList<int> ids = room->getDrawPile() + room->getDiscardPile();
+                    foreach (int id, ids) {
+                        if (Sanguosha->getEngineCard(id)->isKindOf("GodSalvation")) {
+                            give = id;
+                            break;
+                        }
+                    }
+                }
+                if (give != -1) {
+                    ++st->gsGiven;
+                    room->obtainCard(player, give, false);
+                } else {
+                    Card *gs = Sanguosha->cloneCard("god_salvation", Card::NoSuit, 0);
+                    gs->setSkillName("_qsgs_sim");
+                    room->useCard(CardUseStruct(gs, player, QList<ServerPlayer *>()));
+                }
+            }
+        }
+        return false;
+    }
+};
+
+QString argValue(const QStringList &args, const QString &key, const QString &def)
+{
+    int i = args.indexOf(key);
+    if (i >= 0 && i + 1 < args.length())
+        return args.at(i + 1);
+    return def;
+}
+
+void messageHandler(QtMsgType type, const QMessageLogContext &, const QString &msg)
+{
+    // qDebug chatter (e.g. godLottery) is not interesting; keep the rest.
+    if (type == QtDebugMsg || type == QtInfoMsg) return;
+    const char *t = type == QtWarningMsg ? "WARNING" : type == QtCriticalMsg ? "CRITICAL" : "FATAL";
+    out(QString("SIM QT %1 %2").arg(t, QString(msg).replace('\n', " | ")));
+    if (type == QtFatalMsg) abort();
+}
+
+} // namespace
+
+void qsgsSimSeedThread(const QObject *room, unsigned int salt)
+{
+    if (!room) return;
+    QVariant v = room->property("sim_seed");
+    if (!v.isValid()) return;
+    unsigned int seed = v.toUInt() * 2654435761u + salt * 40503u;
+    qsrand(seed);
+    srand(seed); // Lua's math.random uses the C library rand()
+}
+
+static void applySimConfig(const QStringList &args, const QString &mode)
+{
+    qInstallMessageHandler(messageHandler);
+
+    // --- configuration (in memory; the settings file is redirected by the driver)
+    Config.GameMode = mode;
+    Config.OriginAIDelay = 0;
+    Config.AIDelay = 0;
+    Config.AlterAIDelayAD = false;
+    Config.AIDelayAD = 0;
+    Config.CountDownSeconds = 0;
+    Config.EnableAI = true;
+    Config.RandomSeat = true;
+    Config.EnableCheat = false;
+    Config.FreeChoose = false;
+    Config.SurrenderAtDeath = false;
+    Config.EnableLuckCard = false;
+    Config.Enable2ndGeneral = args.contains("--2nd");
+    Config.EnableHegemony = args.contains("--hegemony");
+    Config.EnableBasara = args.contains("--basara");
+    if (Config.EnableHegemony) Config.Enable2ndGeneral = true;
+    if (args.contains("--all-packages")) {
+        // All general packages on. Mode-specific card packs (3v3/1v1/boss)
+        // stay out of normal modes; the engine adds them itself where needed.
+        Config.BanPackages = QStringList() << "test" << "GreenHand" << "GreenHandCard"
+            << "Special3v3" << "Special1v1" << "BossMode" << "New3v3Card"
+            << "New3v3_2013Card" << "New1v1Card";
+        Config.setValue("BanPackages", Config.BanPackages);
+    }
+    ServerInfo.parse(Sanguosha->getSetupString());
+
+    static SimMonitor *monitor = nullptr;
+    if (!monitor) {
+        monitor = new SimMonitor;
+        Sanguosha->addSkills(QList<const Skill *>() << monitor);
+    }
+
+}
+
+int qsgsRunSimulation()
+{
+    QStringList args = qApp->arguments();
+    const QString mode = argValue(args, "--mode", "08p");
+    const uint firstSeed = argValue(args, "--seed", "1").toUInt();
+    const int count = argValue(args, "--count", "1").toInt();
+    const int timeoutSec = argValue(args, "--timeout", "300").toInt();
+    const double gsRate = argValue(args, "--gs-rate", "0").toDouble();
+    const int turnCap = argValue(args, "--turn-cap", "400").toInt();
+
+    applySimConfig(args, mode);
+
+    g_clock.start();
+    out(QString("SIM PROCESS mode=%1 seed=%2 count=%3 gsrate=%4 pid=%5")
+        .arg(mode).arg(firstSeed).arg(count).arg(gsRate).arg(getpid()));
+
+    int exitCode = 0;
+    for (int g = 0; g < count; g++) {
+        const uint seed = firstSeed + g;
+        SimState *st = new SimState;
+        st->gsRate = gsRate;
+        st->turnCap = turnCap;
+        st->lastProgressMs = g_clock.elapsed();
+        g_state = st;
+
+        qsrand(seed * 2654435761u);
+        srand(seed * 2654435761u);
+
+        out(QString("SIM START seed=%1 mode=%2").arg(seed).arg(mode));
+        QElapsedTimer gameClock;
+        gameClock.start();
+
+        Room *room = new Room(qApp, mode);
+        if (!room->getLuaState()) {
+            out(QString("SIM ERROR seed=%1 lua state failed").arg(seed));
+            return 3;
+        }
+        room->setProperty("sim_seed", seed);
+        room->setProperty("to_test", "qsgs_sim"); // no countdown, no delays
+
+        QObject::connect(room, &Room::room_message, room, [st, seed](const QString &msg) {
+            ++st->luaErrors;
+            out(QString("SIM ROOMMSG seed=%1 %2").arg(seed).arg(QString(msg).replace('\n', " | ")));
+        }, Qt::DirectConnection);
+        QObject::connect(room, &Room::game_over, room, [st](const QString &winner) {
+            QMutexLocker locker(&st->mutex);
+            st->winner = winner;
+            st->finished = true;
+        }, Qt::DirectConnection);
+
+        room->addRobotCommand(nullptr, -1);
+        if (!room->isFull()) {
+            out(QString("SIM ERROR seed=%1 room not full").arg(seed));
+            return 3;
+        }
+        room->start();
+
+        bool timedOut = false;
+        while (!st->finished) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            QThread::msleep(2);
+            qint64 elapsed = gameClock.elapsed();
+            if (elapsed > qint64(timeoutSec) * 1000) {
+                timedOut = true;
+                break;
+            }
+        }
+
+        // Let the game thread unwind after game_over.
+        RoomThread *rt = room->getThread();
+        if (!timedOut && rt && !rt->wait(30000)) timedOut = true;
+
+        QString general;
+        {
+            QMutexLocker locker(&st->mutex);
+            general = st->currentGeneral;
+        }
+        if (timedOut) {
+            out(QString("SIM TIMEOUT seed=%1 mode=%2 ms=%3 turns=%4 idle_ms=%5 current=%6")
+                .arg(seed).arg(mode).arg(gameClock.elapsed()).arg(st->turns.load())
+                .arg(g_clock.elapsed() - st->lastProgressMs.load()).arg(general));
+            exitCode = 124;
+            // The game thread is stuck; leave it to the driver (stack dump), then exit.
+            if (args.contains("--hold-on-timeout")) {
+                out("SIM HOLDING");
+                QThread::sleep(60);
+            }
+            fflush(stdout);
+            _exit(exitCode);
+        }
+
+        QStringList generals;
+        foreach (ServerPlayer *p, room->getPlayers()) {
+            QString gen = p->getGeneralName();
+            if (p->getGeneral2()) gen += "/" + p->getGeneral2Name();
+            generals << QString("%1:%2:%3").arg(gen, p->getRole(), p->isAlive() ? "alive" : "dead");
+        }
+        out(QString("SIM END seed=%1 mode=%2 winner=%3 turns=%4 ms=%5 gs=%6 gs_forced=%7 gs_given=%8 gs_recover=%9 roommsg=%10 players=%11")
+            .arg(seed).arg(mode).arg(st->winner).arg(st->turns.load()).arg(gameClock.elapsed())
+            .arg(st->gsFinished.load()).arg(st->gsForced.load()).arg(st->gsGiven.load())
+            .arg(st->gsRecover.load()).arg(st->luaErrors.load()).arg(generals.join(",")));
+
+        // Like the real server, finished rooms are not deleted (their thread
+        // stays parked); g_state is leaked on purpose for the same reason.
+        g_state = nullptr;
+    }
+    out("SIM PROCESS DONE");
+    fflush(stdout);
+    _exit(exitCode); // skip global destructors (rooms are still parked)
+}
+
+// ------------------------------------------------------------------ -simgui
+void qsgsStartSimulationGui(MainWindow *mainWindow)
+{
+    QStringList args = qApp->arguments();
+    const QString mode = argValue(args, "--mode", "08p");
+    const uint seed = argValue(args, "--seed", "1").toUInt();
+    const int timeoutSec = argValue(args, "--timeout", "300").toInt();
+    const double gsRate = argValue(args, "--gs-rate", "0").toDouble();
+    const int turnCap = argValue(args, "--turn-cap", "400").toInt();
+    const ushort port = ushort(argValue(args, "--port", "29527").toUInt());
+
+    applySimConfig(args, mode);
+    Config.ServerPort = port;
+    Config.setValue("ServerPort", port);
+    Config.HostAddress = QString("127.0.0.1:%1").arg(port);
+    Config.EnableBgMusic = false;
+    Config.EnableEffects = false;
+    Config.EnableLastWord = false;
+    ServerInfo.parse(Sanguosha->getSetupString());
+
+    qsrand(seed * 2654435761u);
+    srand(seed * 2654435761u);
+
+    g_clock.start();
+    SimState *st = new SimState;
+    st->gsRate = gsRate;
+    st->turnCap = turnCap;
+    st->lastProgressMs = g_clock.elapsed();
+    g_state = st;
+
+    out(QString("SIM PROCESS gui mode=%1 seed=%2 gsrate=%3 pid=%4").arg(mode).arg(seed).arg(gsRate).arg(getpid()));
+    out(QString("SIM START seed=%1 mode=%2").arg(seed).arg(mode));
+
+    Server *server = new Server(mainWindow);
+    if (!server->listen()) {
+        out(QString("SIM ERROR seed=%1 server listen failed on port %2").arg(seed).arg(port));
+        fflush(stdout);
+        _exit(3);
+    }
+    Room *room = server->findChild<Room *>();
+    if (!room) {
+        out(QString("SIM ERROR seed=%1 no room").arg(seed));
+        _exit(3);
+    }
+    room->setProperty("sim_seed", seed);
+    room->setProperty("to_test", "qsgs_sim");
+    QObject::connect(room, &Room::room_message, room, [st, seed](const QString &msg) {
+        ++st->luaErrors;
+        out(QString("SIM ROOMMSG seed=%1 %2").arg(seed).arg(QString(msg).replace('\n', " | ")));
+    }, Qt::DirectConnection);
+    QObject::connect(room, &Room::game_over, room, [st](const QString &winner) {
+        QMutexLocker locker(&st->mutex);
+        st->winner = winner;
+        st->finished = true;
+    }, Qt::DirectConnection);
+
+    mainWindow->startConnection();
+
+    QElapsedTimer *gameClock = new QElapsedTimer;
+    gameClock->start();
+    QTimer *poll = new QTimer(mainWindow);
+    QObject::connect(poll, &QTimer::timeout, mainWindow, [=]() {
+        static bool seated = false;
+        static qint64 finishedAt = -1;
+        if (!seated && ClientInstance && Self && ClientInstance->getPlayerCount() >= 1) {
+            seated = true;
+            ClientInstance->trust();        // auto-play the human seat
+            ClientInstance->addRobot(-1);   // fill the rest with robots; the room starts when full
+        }
+        if (st->finished && finishedAt < 0)
+            finishedAt = gameClock->elapsed();
+        // give the client 3 s to render the end of the game (game-over dialog etc.)
+        if (finishedAt >= 0 && gameClock->elapsed() - finishedAt > 3000) {
+            QStringList generals;
+            foreach (ServerPlayer *p, room->getPlayers()) {
+                QString gen = p->getGeneralName();
+                if (p->getGeneral2()) gen += "/" + p->getGeneral2Name();
+                generals << QString("%1:%2:%3").arg(gen, p->getRole(), p->isAlive() ? "alive" : "dead");
+            }
+            out(QString("SIM END seed=%1 mode=%2 winner=%3 turns=%4 ms=%5 gs=%6 gs_forced=%7 gs_given=%8 gs_recover=%9 roommsg=%10 players=%11")
+                .arg(seed).arg(mode).arg(st->winner).arg(st->turns.load()).arg(finishedAt)
+                .arg(st->gsFinished.load()).arg(st->gsForced.load()).arg(st->gsGiven.load())
+                .arg(st->gsRecover.load()).arg(st->luaErrors.load()).arg(generals.join(",")));
+            out("SIM PROCESS DONE");
+            fflush(stdout);
+            _exit(0);
+        }
+        if (gameClock->elapsed() > qint64(timeoutSec) * 1000) {
+            QString general;
+            {
+                QMutexLocker locker(&st->mutex);
+                general = st->currentGeneral;
+            }
+            out(QString("SIM TIMEOUT seed=%1 mode=%2 ms=%3 turns=%4 idle_ms=%5 current=%6 seated=%7")
+                .arg(seed).arg(mode).arg(gameClock->elapsed()).arg(st->turns.load())
+                .arg(g_clock.elapsed() - st->lastProgressMs.load()).arg(general).arg(seated));
+            if (args.contains("--hold-on-timeout")) {
+                out("SIM HOLDING");
+                QThread::sleep(60);
+            }
+            fflush(stdout);
+            _exit(124);
+        }
+    });
+    poll->start(50);
+}
+
+#endif // QSGS_SIM_HARNESS
