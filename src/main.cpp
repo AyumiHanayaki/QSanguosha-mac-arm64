@@ -45,7 +45,16 @@ int main(int argc, char *argv[])
 
 #ifdef Q_OS_MAC
 #ifdef QT_NO_DEBUG
-    QDir::setCurrent(qApp->applicationDirPath());
+    {
+        // Game data (lua/, image/, audio/, ...) lives in the bundle's
+        // Contents/Resources; fall back to the old layout (data next to the
+        // executable in Contents/MacOS) if it is not there.
+        QDir resources(qApp->applicationDirPath() + "/../Resources");
+        if (resources.exists("lua/config.lua"))
+            QDir::setCurrent(resources.absolutePath());
+        else
+            QDir::setCurrent(qApp->applicationDirPath());
+    }
 #endif
 #endif
 

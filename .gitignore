@@ -94,3 +94,6 @@ src/bot_version.cpp
 serverlist.log
 record/
 /build*/
+
+# macOS build script (the blanket *.sh rule above would ignore it)
+!/scripts/*.sh
