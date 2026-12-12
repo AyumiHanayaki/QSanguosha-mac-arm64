@@ -70,7 +70,19 @@ endif()
 
 add_executable(QSanguosha ${QSGS_ALL_SOURCES})
 if(APPLE)
-    set_target_properties(QSanguosha PROPERTIES MACOSX_BUNDLE ON)
+    if(CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(QSGS_MACOS_MIN_VERSION ${CMAKE_OSX_DEPLOYMENT_TARGET})
+    else()
+        set(QSGS_MACOS_MIN_VERSION 13.0)
+    endif()
+    # Version = Engine::getVersionNumber()
+    set_target_properties(QSanguosha PROPERTIES
+        MACOSX_BUNDLE ON
+        MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/cmake/MacOSXBundleInfo.plist.in
+        MACOSX_BUNDLE_BUNDLE_NAME QSanguosha
+        MACOSX_BUNDLE_GUI_IDENTIFIER org.qsanguosha.QSanguosha
+        MACOSX_BUNDLE_SHORT_VERSION_STRING 20150926
+        MACOSX_BUNDLE_BUNDLE_VERSION 20150926)
 endif()
 
 set_property(TARGET QSanguosha PROPERTY AUTOUIC_SEARCH_PATHS ${CMAKE_CURRENT_SOURCE_DIR}/src/dialog)
