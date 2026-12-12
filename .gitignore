@@ -99,3 +99,4 @@ record/
 !/scripts/*.sh
 /dist/
 /build-macos.log
+__pycache__/
