@@ -20,13 +20,15 @@ import json
 import os
 import random
 import re
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections import Counter
 
 IDENTITY_MODES = ["02p", "03p", "04p", "05p", "06p", "06pd", "07p", "08p",
                   "08pd", "08pz", "09p", "10p", "10pd", "10pz"]
@@ -192,33 +194,72 @@ class Runner:
         self.out = os.path.abspath(args.out)
         os.makedirs(os.path.join(self.out, "logs"), exist_ok=True)
         self.lock = threading.Lock()
-        self.cfgdir = tempfile.mkdtemp(prefix="qsgs-sim-cfg-")
+        self.replays = Counter()
 
-    def env(self):
+    def env(self, cfgdir):
         e = dict(os.environ)
         e["QT_HASH_SEED"] = "0"
         e["QT_QPA_PLATFORM"] = "offscreen"
-        e["XDG_CONFIG_HOME"] = self.cfgdir  # keep QSettings away from the real config
+        # Fresh, empty config per process: --all-packages persists BanPackages
+        # through QSettings, so a shared directory leaks one job's package
+        # set into concurrently running "default packs" jobs (non-replayable).
+        e["XDG_CONFIG_HOME"] = cfgdir
         e["ASAN_OPTIONS"] = ("detect_leaks=0:halt_on_error=1:abort_on_error=0:"
                              "handle_abort=1:handle_segv=1:print_summary=1:"
                              "allocator_may_return_null=0:detect_stack_use_after_return=0")
         e["UBSAN_OPTIONS"] = "print_stacktrace=1:halt_on_error=0:report_error_type=1"
         return e
 
+    def sim_cmd(self, job, seed, count, extra=()):
+        exe = self.exes[job.get("build", "fast")]
+        wall = self.args.game_wall * (3 if job.get("build") == "asan" else 1)
+        common = ["--seed", str(seed), "--timeout", str(self.args.game_timeout),
+                  "--wall", str(wall)] + list(extra)
+        if job.get("gui"):
+            return [exe, "-simgui", "--mode", job["mode"],
+                    "--port", str(20000 + seed % 30000)] + common + job["flags"]
+        return [exe, "-sim", "--mode", job["mode"], "--count", str(count)] + common + job["flags"]
+
+    def gdb_replay(self, job, start, count, tag):
+        """Re-run the failing process from its first seed under gdb (ptrace attach
+        is not available here, launching is). The harness raises SIGTRAP on a
+        timeout with --trap-on-timeout; crashes stop on their own signal."""
+        cmd = ["gdb", "-batch", "-nx", "-ex", "set pagination off", "-ex", "set confirm off",
+               "-ex", "handle SIGPIPE SIGUSR1 SIGUSR2 SIG32 SIG33 SIG34 nostop noprint pass",
+               "-ex", "run", "-ex", "info program", "-ex", "thread apply all bt 40",
+               "-ex", "kill", "--args"] + self.sim_cmd(job, start, count, ["--trap-on-timeout"])
+        logpath = os.path.join(self.out, "logs", "job%05d-%s-gdb-%d.log" % (job["job"], tag, start))
+        wall = self.args.game_wall * (3 if job.get("build") == "asan" else 1)
+        cfgdir = tempfile.mkdtemp(prefix="qsgs-sim-cfg-")
+        env = self.env(cfgdir)
+        env["ASAN_OPTIONS"] = env["ASAN_OPTIONS"].replace("abort_on_error=0", "abort_on_error=1")
+        try:
+            with open(logpath, "wb") as logf:
+                subprocess.run(cmd, cwd=SRC_ROOT, env=env, stdout=logf, stderr=subprocess.STDOUT,
+                               stdin=subprocess.DEVNULL, timeout=count * wall + 600)
+        except subprocess.TimeoutExpired:
+            pass
+        shutil.rmtree(cfgdir, ignore_errors=True)
+        with open(logpath, "rb") as f:
+            text = f.read().decode("utf-8", "replace")
+        m = re.search(r"Program (?:received|terminated with) signal (\w+)", text)
+        return {"cmd": "simdriver replay: -%s --mode %s --seed %d --count %d" % (
+                    "simgui" if job.get("gui") else "sim", job["mode"], start, count),
+                "signal": m.group(1) if m else None,
+                "log": os.path.relpath(logpath, self.out),
+                "bt": text[text.find("Thread "):][:30000] if m else text[-3000:]}
+
     def run_process(self, job, seed, count, tag):
         exe = self.exes[job.get("build", "fast")]
         wall = self.args.game_wall * (3 if job.get("build") == "asan" else 1)
         common = ["--seed", str(seed), "--timeout", str(self.args.game_timeout),
-                  "--wall", str(wall), "--hold-on-timeout"]
-        if job.get("gui"):
-            cmd = [exe, "-simgui", "--mode", job["mode"],
-                   "--port", str(20000 + seed % 30000)] + common + job["flags"]
-        else:
-            cmd = [exe, "-sim", "--mode", job["mode"], "--count", str(count)] + common + job["flags"]
+                  "--wall", str(wall)]
+        cmd = self.sim_cmd(job, seed, count)
         logpath = os.path.join(self.out, "logs", "job%05d-%s-%d.log" % (job["job"], tag, seed))
         t0 = time.time()
+        cfgdir = tempfile.mkdtemp(prefix="qsgs-sim-cfg-")
         with open(logpath, "wb") as logf:
-            p = subprocess.Popen(cmd, cwd=SRC_ROOT, env=self.env(), stdout=logf,
+            p = subprocess.Popen(cmd, cwd=SRC_ROOT, env=self.env(cfgdir), stdout=logf,
                                  stderr=subprocess.STDOUT, preexec_fn=os.setsid)
             hard = count * wall + 300
             stacks = None
@@ -229,18 +270,12 @@ class Runner:
                 except subprocess.TimeoutExpired:
                     pass
                 elapsed = time.time() - t0
-                held = False
-                try:
-                    with open(logpath, "rb") as f:
-                        f.seek(max(0, os.path.getsize(logpath) - 4096))
-                        held = b"SIM HOLDING" in f.read()
-                except OSError:
-                    pass
-                if (held and stacks is None) or elapsed > hard:
-                    stacks = self.dump_stacks(p.pid)
+                if elapsed > hard:
+                    stacks = "(driver hard limit hit after %d s; process killed)" % elapsed
                     os.killpg(p.pid, signal.SIGKILL)
                     p.wait()
                     break
+        shutil.rmtree(cfgdir, ignore_errors=True)
         with open(logpath, "rb") as f:
             text = f.read().decode("utf-8", "replace")
         if stacks:
@@ -248,15 +283,6 @@ class Runner:
             with open(logpath, "a", encoding="utf-8") as f:
                 f.write("\nSIM DRIVER STACKS\n" + stacks)
         return p.returncode, text, logpath, time.time() - t0
-
-    def dump_stacks(self, pid):
-        try:
-            r = subprocess.run(["gdb", "-p", str(pid), "-batch", "-ex", "set pagination off",
-                                "-ex", "thread apply all bt 40"], capture_output=True,
-                               text=True, timeout=120)
-            return r.stdout[-60000:]
-        except Exception as ex:  # gdb missing etc.
-            return "(no stack dump: %s)" % ex
 
     def run_job(self, job):
         """Run all games of a job, restarting after a crash. Returns game records."""
@@ -266,6 +292,7 @@ class Runner:
         attempt = 0
         while seed < end:
             n = 1 if job.get("gui") else end - seed
+            attempt_start = seed
             rc, text, logpath, secs = self.run_process(job, seed, n, "a%d" % attempt)
             attempt += 1
             lines = text.splitlines()
@@ -316,11 +343,23 @@ class Runner:
                         anomalies.append(("crash", "exit %s (no sanitizer report)" % rc, tail))
                 if status != "ok" or anomalies:
                     keep_log = True
-                records.append(self.record(job, s, status, rc, endm, anomalies, logpath))
+                rec = self.record(job, s, status, rc, endm, anomalies, logpath)
+                rec["replay_start"] = attempt_start   # games run in one process; replay from here
+                if status in ("crash", "timeout") and self.want_replay(job, anomalies):
+                    rec["gdb"] = self.gdb_replay(job, attempt_start, s - attempt_start + 1, "a%d" % (attempt - 1))
+                records.append(rec)
                 seed = s + 1
             if not keep_log:
                 os.unlink(logpath)
         return records
+
+    def want_replay(self, job, anomalies):
+        if self.args.no_gdb_replay:
+            return False
+        key = (job["mode"], anomalies[0][1] if anomalies else "?")
+        with self.lock:
+            self.replays[key] += 1
+            return self.replays[key] <= 2
 
     def record(self, job, seed, status, rc, endm, anomalies, logpath):
         rec = {"job": job["job"], "seed": seed, "mode": job["mode"], "kind": job["kind"],
@@ -359,7 +398,8 @@ class Runner:
             t0 = time.time()
             recs = []
             with ThreadPoolExecutor(max_workers=self.args.jobs) as ex:
-                for r in ex.map(self.run_job, bjobs):
+                for fut in as_completed([ex.submit(self.run_job, j) for j in bjobs]):
+                    r = fut.result()
                     recs.extend(r)
                     with self.lock, open(games_path, "a") as f:
                         for rec in r:
@@ -397,6 +437,7 @@ def main():
     r.add_argument("--game-timeout", type=int, default=120, help="idle seconds before a game counts as hung")
     r.add_argument("--game-wall", type=int, default=1800, help="hard cap per game (x3 for asan)")
     r.add_argument("--max-batches", type=int, default=0)
+    r.add_argument("--no-gdb-replay", action="store_true")
     p = sub.add_parser("plan")
     p.add_argument("--games", type=int, default=10000)
     p.add_argument("--asan-rate", type=float, default=0.0)

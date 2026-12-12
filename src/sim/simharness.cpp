@@ -41,6 +41,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
+#include <csignal>
 
 namespace {
 
@@ -322,6 +323,11 @@ int qsgsRunSimulation()
                 .arg(g_clock.elapsed() - st->lastProgressMs.load()).arg(general));
             exitCode = 124;
             // The game thread is stuck; leave it to the driver (stack dump), then exit.
+            // Under a gdb-launched replay: stop here so gdb dumps every thread.
+            if (args.contains("--trap-on-timeout")) {
+                fflush(stdout);
+                raise(SIGTRAP);
+            }
             if (args.contains("--hold-on-timeout")) {
                 out("SIM HOLDING");
                 QThread::sleep(60);
@@ -451,6 +457,11 @@ void qsgsStartSimulationGui(MainWindow *mainWindow)
             out(QString("SIM TIMEOUT seed=%1 mode=%2 ms=%3 turns=%4 idle_ms=%5 current=%6 seated=%7")
                 .arg(seed).arg(mode).arg(gameClock->elapsed()).arg(st->turns.load())
                 .arg(g_clock.elapsed() - st->lastProgressMs.load()).arg(general).arg(seated));
+            // Under a gdb-launched replay: stop here so gdb dumps every thread.
+            if (args.contains("--trap-on-timeout")) {
+                fflush(stdout);
+                raise(SIGTRAP);
+            }
             if (args.contains("--hold-on-timeout")) {
                 out("SIM HOLDING");
                 QThread::sleep(60);
