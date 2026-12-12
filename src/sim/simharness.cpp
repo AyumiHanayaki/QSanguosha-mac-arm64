@@ -31,6 +31,7 @@
 #include "clientplayer.h"
 
 #include <QTimer>
+#include <QRegularExpression>
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -109,7 +110,7 @@ public:
             CardUseStruct use = data.value<CardUseStruct>();
             if (use.card && use.card->isKindOf("GodSalvation")) {
                 ++st->gsFinished;
-                if (use.card->getSkillName() == "_qsgs_sim")
+                if (use.card->getSkillName(false) == "_qsgs_sim")
                     ++st->gsForced;
             }
         } else if (event == HpRecover) {
@@ -155,10 +156,22 @@ QString argValue(const QStringList &args, const QString &key, const QString &def
     return def;
 }
 
+// Room::writeToConsole() both emits room_message and qWarning()s the text,
+// and the AI writes its role-evaluation trace through it on every intention
+// update ("<general> <level> <role> L:<n> R:<n> ..."). That trace is normal
+// upstream chatter, not an error; drop it so the logs stay readable.
+bool isAiChatter(const QString &msg)
+{
+    static const QRegularExpression intention("^\\S+ -?\\d+ \\S+ L:-?\\d+ R:-?\\d+ ");
+    return intention.match(msg).hasMatch() || msg.endsWith(" Modified Success!")
+        || msg.contains(", Powered by Lua");
+}
+
 void messageHandler(QtMsgType type, const QMessageLogContext &, const QString &msg)
 {
     // qDebug chatter (e.g. godLottery) is not interesting; keep the rest.
     if (type == QtDebugMsg || type == QtInfoMsg) return;
+    if (type == QtWarningMsg && isAiChatter(msg)) return;
     const char *t = type == QtWarningMsg ? "WARNING" : type == QtCriticalMsg ? "CRITICAL" : "FATAL";
     out(QString("SIM QT %1 %2").arg(t, QString(msg).replace('\n', " | ")));
     if (type == QtFatalMsg) abort();
@@ -227,7 +240,10 @@ int qsgsRunSimulation()
     const QString mode = argValue(args, "--mode", "08p");
     const uint firstSeed = argValue(args, "--seed", "1").toUInt();
     const int count = argValue(args, "--count", "1").toInt();
-    const int timeoutSec = argValue(args, "--timeout", "300").toInt();
+    // --timeout: seconds without any game progress (trigger activity) before
+    // the game counts as hung; --wall: hard cap on a whole game.
+    const int timeoutSec = argValue(args, "--timeout", "120").toInt();
+    const int wallSec = argValue(args, "--wall", "1800").toInt();
     const double gsRate = argValue(args, "--gs-rate", "0").toDouble();
     const int turnCap = argValue(args, "--turn-cap", "400").toInt();
 
@@ -262,6 +278,7 @@ int qsgsRunSimulation()
         room->setProperty("to_test", "qsgs_sim"); // no countdown, no delays
 
         QObject::connect(room, &Room::room_message, room, [st, seed](const QString &msg) {
+            if (isAiChatter(msg)) return;
             ++st->luaErrors;
             out(QString("SIM ROOMMSG seed=%1 %2").arg(seed).arg(QString(msg).replace('\n', " | ")));
         }, Qt::DirectConnection);
@@ -283,7 +300,8 @@ int qsgsRunSimulation()
             QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
             QThread::msleep(2);
             qint64 elapsed = gameClock.elapsed();
-            if (elapsed > qint64(timeoutSec) * 1000) {
+            qint64 idle = g_clock.elapsed() - st->lastProgressMs.load();
+            if (idle > qint64(timeoutSec) * 1000 || elapsed > qint64(wallSec) * 1000) {
                 timedOut = true;
                 break;
             }
@@ -338,7 +356,10 @@ void qsgsStartSimulationGui(MainWindow *mainWindow)
     QStringList args = QCoreApplication::arguments();
     const QString mode = argValue(args, "--mode", "08p");
     const uint seed = argValue(args, "--seed", "1").toUInt();
-    const int timeoutSec = argValue(args, "--timeout", "300").toInt();
+    // --timeout: seconds without any game progress (trigger activity) before
+    // the game counts as hung; --wall: hard cap on a whole game.
+    const int timeoutSec = argValue(args, "--timeout", "120").toInt();
+    const int wallSec = argValue(args, "--wall", "1800").toInt();
     const double gsRate = argValue(args, "--gs-rate", "0").toDouble();
     const int turnCap = argValue(args, "--turn-cap", "400").toInt();
     const ushort port = ushort(argValue(args, "--port", "29527").toUInt());
@@ -379,6 +400,7 @@ void qsgsStartSimulationGui(MainWindow *mainWindow)
     room->setProperty("sim_seed", seed);
     room->setProperty("to_test", "qsgs_sim");
     QObject::connect(room, &Room::room_message, room, [st, seed](const QString &msg) {
+        if (isAiChatter(msg)) return;
         ++st->luaErrors;
         out(QString("SIM ROOMMSG seed=%1 %2").arg(seed).arg(QString(msg).replace('\n', " | ")));
     }, Qt::DirectConnection);
@@ -419,7 +441,8 @@ void qsgsStartSimulationGui(MainWindow *mainWindow)
             fflush(stdout);
             _exit(0);
         }
-        if (gameClock->elapsed() > qint64(timeoutSec) * 1000) {
+        qint64 idle = g_clock.elapsed() - st->lastProgressMs.load();
+        if (idle > qint64(timeoutSec) * 1000 || gameClock->elapsed() > qint64(wallSec) * 1000) {
             QString general;
             {
                 QMutexLocker locker(&st->mutex);

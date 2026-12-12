@@ -77,14 +77,16 @@ def make_profile(rng):
     return {"kind": "mini", "mode": rng.choice(MINI_SCENES), "flags": []}
 
 
-def make_plan(total_games, plan_seed=20261212):
+def make_plan(total_games, plan_seed=20261212, asan_rate=0.0):
     rng = random.Random(plan_seed)
+    brng = random.Random(plan_seed + 1)   # build choice; independent of profiles
     jobs = []
     seed = 1
     jid = 0
     while jid * GAMES_PER_JOB < total_games:
         p = make_profile(rng)
-        jobs.append({"job": jid, "seed": seed, "count": GAMES_PER_JOB, **p})
+        build = "asan" if brng.random() < asan_rate else "fast"
+        jobs.append({"job": jid, "seed": seed, "count": GAMES_PER_JOB, "build": build, **p})
         seed += GAMES_PER_JOB
         jid += 1
     return jobs
@@ -118,6 +120,7 @@ def short_path(p):
 def extract_anomalies(lines):
     """Return list of (category, signature, detail) found in a game's lines."""
     out = []
+    roommsgs = set()
     i = 0
     n = len(lines)
     while i < n:
@@ -155,10 +158,24 @@ def extract_anomalies(lines):
             continue
         if line.startswith("SIM ROOMMSG"):
             msg = line.split(" ", 3)[3] if line.count(" ") >= 3 else line
-            out.append(("lua", norm(msg), line[:2000]))
+            roommsgs.add(msg)
+            # Lua errors arrive as several writeToConsole calls: the error,
+            # the C++ caller name, then the traceback. Attach the follow-ups
+            # to the preceding message instead of making new signatures.
+            if out and out[-1][0] == "lua" and (msg.startswith("stack traceback")
+                                                or re.match(r"^[A-Za-z_]\w*$", msg)):
+                c, sg, d = out[-1]
+                out[-1] = (c, sg, (d + "\n" + line)[:4000])
+            else:
+                out.append(("lua", norm(msg), line[:2000]))
         elif line.startswith("SIM QT "):
             cat = "qtfatal" if line.startswith("SIM QT FATAL") else "qtwarning"
-            out.append((cat, norm(line[len("SIM QT "):]), line[:2000]))
+            text = line[len("SIM QT "):]
+            body = text.split(" ", 1)[1] if " " in text else text
+            if cat == "qtwarning" and body in roommsgs:
+                pass  # writeToConsole() also qWarning()s the same text
+            else:
+                out.append((cat, norm(text), line[:2000]))
         elif line.startswith("terminate called") or "Segmentation fault" in line:
             out.append(("crash", norm(line), line))
         i += 1
@@ -170,7 +187,8 @@ def extract_anomalies(lines):
 class Runner:
     def __init__(self, args):
         self.args = args
-        self.exe = os.path.abspath(args.exe)
+        self.exes = {"fast": os.path.abspath(args.exe),
+                     "asan": os.path.abspath(args.exe_asan or args.exe)}
         self.out = os.path.abspath(args.out)
         os.makedirs(os.path.join(self.out, "logs"), exist_ok=True)
         self.lock = threading.Lock()
@@ -188,20 +206,21 @@ class Runner:
         return e
 
     def run_process(self, job, seed, count, tag):
+        exe = self.exes[job.get("build", "fast")]
+        wall = self.args.game_wall * (3 if job.get("build") == "asan" else 1)
+        common = ["--seed", str(seed), "--timeout", str(self.args.game_timeout),
+                  "--wall", str(wall), "--hold-on-timeout"]
         if job.get("gui"):
-            cmd = [self.exe, "-simgui", "--mode", job["mode"], "--seed", str(seed),
-                   "--port", str(20000 + seed % 30000),
-                   "--timeout", str(self.args.game_timeout), "--hold-on-timeout"] + job["flags"]
+            cmd = [exe, "-simgui", "--mode", job["mode"],
+                   "--port", str(20000 + seed % 30000)] + common + job["flags"]
         else:
-            cmd = [self.exe, "-sim", "--mode", job["mode"], "--seed", str(seed),
-                   "--count", str(count), "--timeout", str(self.args.game_timeout),
-                   "--hold-on-timeout"] + job["flags"]
+            cmd = [exe, "-sim", "--mode", job["mode"], "--count", str(count)] + common + job["flags"]
         logpath = os.path.join(self.out, "logs", "job%05d-%s-%d.log" % (job["job"], tag, seed))
         t0 = time.time()
         with open(logpath, "wb") as logf:
             p = subprocess.Popen(cmd, cwd=SRC_ROOT, env=self.env(), stdout=logf,
                                  stderr=subprocess.STDOUT, preexec_fn=os.setsid)
-            hard = count * self.args.game_timeout + 120
+            hard = count * wall + 300
             stacks = None
             while True:
                 try:
@@ -305,6 +324,7 @@ class Runner:
 
     def record(self, job, seed, status, rc, endm, anomalies, logpath):
         rec = {"job": job["job"], "seed": seed, "mode": job["mode"], "kind": job["kind"],
+               "build": job.get("build", "fast"), "gui": bool(job.get("gui")),
                "flags": job["flags"], "status": status, "rc": rc, "log": os.path.relpath(logpath, self.out)}
         if endm:
             rec.update({"winner": endm.group(3), "turns": int(endm.group(4)), "ms": int(endm.group(5)),
@@ -319,7 +339,7 @@ class Runner:
         if os.path.exists(plan_path):
             jobs = [json.loads(l) for l in open(plan_path)]
         else:
-            jobs = make_plan(self.args.games)
+            jobs = make_plan(self.args.games, asan_rate=self.args.asan_rate)
             with open(plan_path, "w") as f:
                 for j in jobs:
                     f.write(json.dumps(j) + "\n")
@@ -372,17 +392,22 @@ def main():
     r.add_argument("--out", required=True)
     r.add_argument("--games", type=int, default=10000)
     r.add_argument("--jobs", type=int, default=3)
-    r.add_argument("--game-timeout", type=int, default=300)
+    r.add_argument("--exe-asan", default=None, help="sanitizer build for jobs planned as asan")
+    r.add_argument("--asan-rate", type=float, default=0.0, help="share of jobs run on --exe-asan")
+    r.add_argument("--game-timeout", type=int, default=120, help="idle seconds before a game counts as hung")
+    r.add_argument("--game-wall", type=int, default=1800, help="hard cap per game (x3 for asan)")
     r.add_argument("--max-batches", type=int, default=0)
     p = sub.add_parser("plan")
     p.add_argument("--games", type=int, default=10000)
+    p.add_argument("--asan-rate", type=float, default=0.0)
     a = ap.parse_args()
     if a.cmd == "run":
         Runner(a).run()
     elif a.cmd == "plan":
         from collections import Counter
-        jobs = make_plan(a.games)
+        jobs = make_plan(a.games, asan_rate=a.asan_rate)
         print(Counter(j["kind"] for j in jobs))
+        print(Counter(j["build"] for j in jobs))
         print(Counter(j["mode"] for j in jobs).most_common())
 
 
