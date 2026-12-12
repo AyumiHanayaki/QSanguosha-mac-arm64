@@ -2,17 +2,21 @@
 #
 # One-shot macOS (Apple Silicon) build for QSanguosha.
 #
-#   bash scripts/build-macos.sh            # install deps if needed, build, package
-#   bash scripts/build-macos.sh --clean    # same, but start from a clean build dir
-#   bash scripts/build-macos.sh --no-install   # never run "brew install"; only check
+#   bash scripts/build-macos.sh                 # install deps if needed, build, package, install
+#   bash scripts/build-macos.sh --clean         # same, but start from a clean build dir
+#   bash scripts/build-macos.sh --no-install    # never run "brew install"; only check
+#   bash scripts/build-macos.sh --skip-install  # build dist/ only; don't copy to Applications
 #
-# Result: dist/QSanguosha.app (self-contained, ad-hoc signed).
+# Result: dist/QSanguosha.app (self-contained, ad-hoc signed), then copied to
+# /Applications/QSanguosha.app (or ~/Applications if /Applications is not
+# writable; never uses sudo). If the game is running, the copy is skipped.
 # Full log: build-macos.log in the repository root. If something fails, the
 # last 50 lines are printed; please send the whole log file back.
 #
 # Safe to run repeatedly: the CMake build dir is reused (incremental), and the
 # app is assembled in a staging dir and only moved to dist/ once it is complete
-# and signed, so a failed run never leaves a half-built app behind.
+# and signed, so a failed run never leaves a half-built app behind. The
+# installed copy is likewise replaced only after the new one is fully copied.
 
 set -Eeuo pipefail
 
@@ -38,15 +42,23 @@ DATA_FILES=(sanguosha.qm qt_zh_CN.qm)
 
 OPT_CLEAN=0
 OPT_INSTALL=1
+OPT_SKIP_INSTALL=0
+
+# Install destinations. Overridable via environment (used by tests).
+SYSTEM_APPS_DIR="${QSGS_SYSTEM_APPS_DIR:-/Applications}"
+USER_APPS_DIR="${QSGS_USER_APPS_DIR:-$HOME/Applications}"
+INSTALLED_APP=""
+INSTALL_NOTE=""
 
 usage() {
-    sed -n '3,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 for arg in "$@"; do
     case "$arg" in
         --clean) OPT_CLEAN=1 ;;
         --no-install) OPT_INSTALL=0 ;;
+        --skip-install) OPT_SKIP_INSTALL=1 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown option: $arg" >&2; usage >&2; exit 2 ;;
     esac
@@ -229,11 +241,81 @@ package() {
     codesign --force --deep --sign - "$STAGE_APP"
     codesign --verify --deep --strict --verbose=2 "$STAGE_APP"
 
-    step "Installing to $FINAL_APP"
+    step "Moving finished app to $FINAL_APP"
     rm -rf "$FINAL_APP"
     mv "$STAGE_APP" "$FINAL_APP"
     cleanup_stage
     trap - EXIT
+}
+
+# ---------------------------------------------------------------------------
+# Copy dist/QSanguosha.app into an Applications folder. Never fatal: the build
+# itself has succeeded at this point, so problems are reported (and shown in
+# the summary) but the script still exits 0. An existing installation is only
+# removed after the new copy is complete.
+install_app() {
+    if ((OPT_SKIP_INSTALL)); then
+        INSTALL_NOTE="skipped (--skip-install)"
+        return 0
+    fi
+    step "Installing to Applications"
+
+    if pgrep -x "$APP_NAME" >/dev/null 2>&1; then
+        warn "$APP_NAME is running, so the installed copy was NOT replaced.
+         Quit the game (Cmd+Q) and run this script again, or copy it by hand:
+           ditto \"$FINAL_APP\" \"$SYSTEM_APPS_DIR/$APP_NAME.app\""
+        INSTALL_NOTE="SKIPPED: $APP_NAME was running (quit it and re-run, or copy by hand)"
+        return 0
+    fi
+
+    local dir="$SYSTEM_APPS_DIR"
+    if [[ ! -d "$dir" || ! -w "$dir" ]]; then
+        warn "$dir is not writable by $(id -un); installing to $USER_APPS_DIR instead (no sudo used)."
+        dir="$USER_APPS_DIR"
+        if ! mkdir -p "$dir" 2>/dev/null || [[ ! -w "$dir" ]]; then
+            warn "$dir is not writable either; app not installed. It is still at $FINAL_APP"
+            INSTALL_NOTE="FAILED: neither $SYSTEM_APPS_DIR nor $USER_APPS_DIR is writable"
+            return 0
+        fi
+    fi
+
+    local target="$dir/$APP_NAME.app"
+    local tmp="$dir/.$APP_NAME.app.installing"
+    local old="$dir/.$APP_NAME.app.old"
+    # Leftovers from an interrupted earlier run
+    rm -rf "$tmp" "$old" 2>/dev/null || true
+
+    info "Copying to $tmp"
+    if ! ditto "$FINAL_APP" "$tmp"; then
+        rm -rf "$tmp" 2>/dev/null || true
+        warn "Copying to $dir failed (disk full?). Existing installation left untouched."
+        INSTALL_NOTE="FAILED: copy to $dir failed; existing installation untouched"
+        return 0
+    fi
+    if [[ -e "$target" ]] && ! mv "$target" "$old"; then
+        rm -rf "$tmp" 2>/dev/null || true
+        warn "Could not move the old $target out of the way; it was left untouched.
+         If macOS says 'Operation not permitted', allow Terminal under
+         System Settings > Privacy & Security > App Management, or delete the
+         old app in Finder and run this script again."
+        INSTALL_NOTE="FAILED: could not replace $target; existing installation untouched"
+        return 0
+    fi
+    if ! mv "$tmp" "$target"; then
+        [[ -e "$old" ]] && mv "$old" "$target" 2>/dev/null || true
+        rm -rf "$tmp" 2>/dev/null || true
+        warn "Could not put the new app in place; the previous installation was restored."
+        INSTALL_NOTE="FAILED: could not move new app into $dir; previous installation restored"
+        return 0
+    fi
+    rm -rf "$old" 2>/dev/null || warn "Could not delete $old; you can remove it in Finder."
+    INSTALLED_APP="$target"
+    info "Installed: $target"
+    if [[ "$dir" != "$SYSTEM_APPS_DIR" ]]; then
+        INSTALL_NOTE="installed to $target (fallback: $SYSTEM_APPS_DIR not writable)"
+    else
+        INSTALL_NOTE="installed to $target"
+    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -244,10 +326,15 @@ main() {
     setup_brew
     build
     package
+    install_app
     step "Done"
-    info "App:  $FINAL_APP ($(du -sh "$FINAL_APP" | cut -f1))"
-    info "Open: open \"$FINAL_APP\""
-    info "Optionally copy it to /Applications:  ditto \"$FINAL_APP\" /Applications/$APP_NAME.app"
+    info "Built app:     $FINAL_APP ($(du -sh "$FINAL_APP" | cut -f1))"
+    info "Installed app: $INSTALL_NOTE"
+    if [[ -n "$INSTALLED_APP" ]]; then
+        info "Open:          open \"$INSTALLED_APP\"   (or from Launchpad / Applications)"
+    else
+        info "Open:          open \"$FINAL_APP\""
+    fi
 }
 
 # Run main in a subshell with all output going to the terminal and the log

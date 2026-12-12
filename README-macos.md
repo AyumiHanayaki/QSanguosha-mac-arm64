@@ -30,22 +30,32 @@ cd ~/QSanguosha-mac-arm64 && git pull && bash scripts/build-macos.sh
 ```
 
 - 第一次运行要下载 Qt 等依赖并编译，可能需要 10～30 分钟；之后再运行是增量编译，快很多。
-- 成功时最后会显示 `==> Done` 和 app 的位置：`dist/QSanguosha.app`。
+- 成功时最后会显示 `==> Done`，并列出 app 的两个位置：构建产物 `dist/QSanguosha.app`，以及自动安装后的位置（通常是 `/Applications/QSanguosha.app`）。
 - 全部输出同时保存在仓库根目录的 `build-macos.log`。**失败时**脚本会打印日志最后 50 行并以非零码退出——请把 `build-macos.log` 整个文件发回来。
-- 选项：`--clean` 删除旧的编译目录、从头构建；`--no-install` 只检查依赖、不执行 `brew install`。
+- 选项：`--clean` 删除旧的编译目录、从头构建；`--no-install` 只检查依赖、不执行 `brew install`；
+  `--skip-install` 只生成 `dist/QSanguosha.app`，不拷到「应用程序」文件夹。
 - 脚本可以重复运行：失败不会留下半成品，`dist/QSanguosha.app` 只在完整构建并签名后才被替换。
+
+### 自动安装到「应用程序」
+
+构建成功后，脚本会自动把 app 安装到 `/Applications/QSanguosha.app`（替换旧版；`dist/` 里的产物保留）：
+
+- 新版先完整拷到同目录的临时名，拷贝成功后才换掉旧版；中途失败时旧版保持原样。
+- **游戏正在运行时不会替换**：脚本提示后跳过安装（构建仍算成功）。退出游戏（⌘Q）后重跑脚本即可，
+  或按提示手动 `ditto dist/QSanguosha.app /Applications/QSanguosha.app`。
+- `/Applications` 不可写时（例如非管理员账户），改装到 `~/Applications/QSanguosha.app` 并提示；脚本不会使用 `sudo`。
+- 安装结果（成功位置／跳过／失败原因）显示在结尾 `Installed app:` 一行。
 
 ## 三、打开游戏
 
-```bash
-open dist/QSanguosha.app
-```
-
-也可以拷到「应用程序」文件夹后从启动台打开：
+构建脚本已自动安装到「应用程序」，直接从启动台或访达 →「应用程序」打开，或在终端：
 
 ```bash
-ditto dist/QSanguosha.app /Applications/QSanguosha.app
+open /Applications/QSanguosha.app
 ```
+
+（如果安装被跳过或装到了 `~/Applications`，以脚本结尾 `Installed app:` 显示的位置为准；
+也可以直接打开构建产物 `open dist/QSanguosha.app`。）
 
 ### 如果 macOS 提示「无法打开」/「无法验证开发者」
 
@@ -86,6 +96,8 @@ ditto dist/QSanguosha.app /Applications/QSanguosha.app
 | 编译报错 | 运行 `bash scripts/build-macos.sh --clean` 从头再试一次；仍失败请发回 `build-macos.log`。 |
 | 构建日志里有 `still reference Homebrew paths` 警告 | app 在本机能正常运行，但拷到没装 Homebrew 的 Mac 上可能打不开。请发回日志。 |
 | 构建日志里有 `No FFmpeg multimedia plugin` 警告，游戏没有声音 | 游戏音效是 .ogg 格式，需要 Qt 的 FFmpeg 多媒体后端。请发回日志。 |
+| 结尾显示 `Installed app: SKIPPED: QSanguosha was running` | 构建时游戏开着。退出游戏后重跑脚本（增量构建很快），或手动 `ditto dist/QSanguosha.app /Applications/QSanguosha.app`。 |
+| 结尾显示 `FAILED: could not replace /Applications/QSanguosha.app`，或 `Operation not permitted` | macOS 不允许终端修改「应用程序」里的 app。到「系统设置 → 隐私与安全性 → App 管理」允许「终端」，或在访达里先删掉旧版再重跑脚本。旧版不会被破坏。 |
 | 打开后立刻闪退 | 在终端运行 `dist/QSanguosha.app/Contents/MacOS/QSanguosha`，把终端里的输出发回来。 |
 | 界面文字是英文 | 中文翻译文件没生成：确认日志里没有 `sanguosha.qm was not generated` 错误；用 `--clean` 重新构建。 |
 | 提示「已损坏，无法打开」 | 多半是 app 被拷贝后签名失效或带了隔离标记：先试第三节方法 B；不行就在本机重新运行构建脚本。 |
