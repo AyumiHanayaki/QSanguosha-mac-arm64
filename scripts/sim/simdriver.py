@@ -170,6 +170,11 @@ def extract_anomalies(lines):
                 out[-1] = (c, sg, (d + "\n" + line)[:4000])
             else:
                 out.append(("lua", norm(msg), line[:2000]))
+        elif line.startswith("SIM QT CBT ") or line.startswith("SIM QT LUABT "):
+            # backtraces the harness prints right after a Qt message
+            if out and out[-1][0] in ("qtwarning", "qtfatal"):
+                c, sg, d = out[-1]
+                out[-1] = (c, sg, (d + "\n" + line)[:6000])
         elif line.startswith("SIM QT "):
             cat = "qtfatal" if line.startswith("SIM QT FATAL") else "qtwarning"
             text = line[len("SIM QT "):]

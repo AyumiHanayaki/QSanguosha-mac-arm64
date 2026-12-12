@@ -42,6 +42,9 @@
 #include <cstdlib>
 #include <unistd.h>
 #include <csignal>
+#include <execinfo.h>
+#include <QHash>
+#include "lua.hpp"
 
 namespace {
 
@@ -73,6 +76,7 @@ struct SimState {
 };
 
 SimState *g_state = nullptr;
+Room *g_room = nullptr;          // the room of the game in progress (-sim)
 QElapsedTimer g_clock;
 
 // Global, invisible trigger skill: counts GodSalvation resolutions and, in
@@ -175,6 +179,35 @@ void messageHandler(QtMsgType type, const QMessageLogContext &, const QString &m
     if (type == QtWarningMsg && isAiChatter(msg)) return;
     const char *t = type == QtWarningMsg ? "WARNING" : type == QtCriticalMsg ? "CRITICAL" : "FATAL";
     out(QString("SIM QT %1 %2").arg(t, QString(msg).replace('\n', " | ")));
+
+    // Where did it come from? The first few times per message: the C++ return
+    // addresses (module+offset, resolve with addr2line) and, when raised on
+    // the room thread, the Lua traceback of the room's Lua state.
+    static QMutex btMutex;
+    static QHash<QString, int> btCount;
+    bool want;
+    {
+        QMutexLocker locker(&btMutex);
+        want = ++btCount[msg] <= 3;
+    }
+    if (want) {
+        void *frames[24];
+        int n = backtrace(frames, 24);
+        char **sym = backtrace_symbols(frames, n);
+        QStringList fl;
+        for (int i = 2; i < n && sym; i++) fl << QString::fromLocal8Bit(sym[i]);
+        free(sym);
+        out(QString("SIM QT CBT %1").arg(fl.join(" ; ")));
+        Room *room = g_room;
+        if (room && room->getThread() && QThread::currentThread() == room->getThread()) {
+            lua_State *L = room->getLuaState();
+            if (L && lua_checkstack(L, 4)) {
+                luaL_traceback(L, L, nullptr, 0);
+                out(QString("SIM QT LUABT %1").arg(QString::fromUtf8(lua_tostring(L, -1)).replace('\n', " | ")));
+                lua_pop(L, 1);
+            }
+        }
+    }
     if (type == QtFatalMsg) abort();
 }
 
@@ -277,6 +310,7 @@ int qsgsRunSimulation()
         }
         room->setProperty("sim_seed", seed);
         room->setProperty("to_test", "qsgs_sim"); // no countdown, no delays
+        g_room = room;
 
         QObject::connect(room, &Room::room_message, room, [st, seed](const QString &msg) {
             if (isAiChatter(msg)) return;
@@ -350,6 +384,7 @@ int qsgsRunSimulation()
         // Like the real server, finished rooms are not deleted (their thread
         // stays parked); g_state is leaked on purpose for the same reason.
         g_state = nullptr;
+        g_room = nullptr;
     }
     out("SIM PROCESS DONE");
     fflush(stdout);
