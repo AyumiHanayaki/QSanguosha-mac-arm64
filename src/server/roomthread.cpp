@@ -148,7 +148,7 @@ PhaseChangeStruct::PhaseChangeStruct()
 }
 
 CardUseStruct::CardUseStruct()
-    : card(NULL), from(NULL), m_isOwnerUse(true), m_addHistory(true), nullified_list(QStringList())
+    : card(NULL), from(NULL), m_isOwnerUse(true), m_addHistory(true), m_isHandcard(false), nullified_list(QStringList())
 {
 }
 
@@ -159,6 +159,7 @@ CardUseStruct::CardUseStruct(const Card *card, ServerPlayer *from, QList<ServerP
     this->to = to;
     this->m_isOwnerUse = isOwnerUse;
     this->m_addHistory = true;
+    this->m_isHandcard = false;
 }
 
 CardUseStruct::CardUseStruct(const Card *card, ServerPlayer *from, ServerPlayer *target, bool isOwnerUse)
@@ -169,6 +170,7 @@ CardUseStruct::CardUseStruct(const Card *card, ServerPlayer *from, ServerPlayer 
     this->to << target;
     this->m_isOwnerUse = isOwnerUse;
     this->m_addHistory = true;
+    this->m_isHandcard = false;
 }
 
 bool CardUseStruct::isValid(const QString &pattern) const

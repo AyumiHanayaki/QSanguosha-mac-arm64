@@ -233,6 +233,7 @@ struct CardsMoveStruct
         from = NULL;
         to = NULL;
         is_last_handcard = false;
+        open = false;
     }
 
     inline CardsMoveStruct(const QList<int> &ids, Player *from, Player *to, Player::Place from_place,
@@ -245,6 +246,7 @@ struct CardsMoveStruct
         this->to = to;
         this->reason = reason;
         this->is_last_handcard = false;
+        open = false;
         if (from) this->from_player_name = from->objectName();
         if (to) this->to_player_name = to->objectName();
     }
@@ -258,6 +260,7 @@ struct CardsMoveStruct
         this->to = to;
         this->reason = reason;
         this->is_last_handcard = false;
+        open = false;
         if (to) this->to_player_name = to->objectName();
     }
 
@@ -271,6 +274,7 @@ struct CardsMoveStruct
         this->to = to;
         this->reason = reason;
         this->is_last_handcard = false;
+        open = false;
         if (from) this->from_player_name = from->objectName();
         if (to) this->to_player_name = to->objectName();
     }
@@ -284,6 +288,7 @@ struct CardsMoveStruct
         this->to = to;
         this->reason = reason;
         this->is_last_handcard = false;
+        open = false;
         if (to) this->to_player_name = to->objectName();
     }
 
