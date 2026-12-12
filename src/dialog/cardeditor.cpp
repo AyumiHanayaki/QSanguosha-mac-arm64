@@ -1067,7 +1067,7 @@ QWidget *CardEditor::createSkillBox()
     bold_ComboBox->addItem(tr("Colla skill"));
     layout->addRow(tr("Insert bold text"), bold_ComboBox);
 
-    connect(bold_ComboBox, SIGNAL(activated(QString)), skill_box, SLOT(insertBoldText(QString)));
+    connect(bold_ComboBox, SIGNAL(textActivated(QString)), skill_box, SLOT(insertBoldText(QString)));
 
     box->setLayout(layout);
     return box;

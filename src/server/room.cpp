@@ -52,6 +52,9 @@ Room::Room(QObject *parent, const QString &mode)
 
 Room::~Room()
 {
+    _m_semKeepThreadAlive.release();
+    wait();
+
     lua_close(L);
 	if (thread != NULL)
 		delete thread;
@@ -2948,6 +2951,14 @@ void Room::run()
         chooseGenerals();
         startGame();
     }
+
+    // Qt 6: every QObject keeps a pointer to the thread-local binding data of
+    // the thread that created it. The room's cards, AIs and game thread object
+    // are created in this thread and used for the whole game from other
+    // threads, so this thread must not exit before the room is destroyed
+    // (with Qt 5 it could). It stays parked here without an event loop, which
+    // keeps the Qt 5 behaviour for deleteLater() on its objects.
+    _m_semKeepThreadAlive.acquire();
 }
 
 void Room::assignRoles()

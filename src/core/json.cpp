@@ -280,6 +280,32 @@ QByteArray JsonDocument::toJson(bool isIndented) const
     return doc.toJson(isIndented ? QJsonDocument::Indented : QJsonDocument::Compact);
 }
 
+// Qt 5's QJsonValue::toVariant() turned every JSON number into a double;
+// Qt 6 returns integers as qlonglong. The game (JsonUtils::isNumber, skin and
+// protocol parsing) relies on the Qt 5 behaviour, so restore it here.
+static QVariant qt5JsonNumbers(const QVariant &var)
+{
+    switch (var.userType()) {
+    case QMetaType::LongLong:
+    case QMetaType::ULongLong:
+        return QVariant(var.toDouble());
+    case QMetaType::QVariantList: {
+        QVariantList list = var.toList();
+        for (int i = 0; i < list.size(); i++)
+            list[i] = qt5JsonNumbers(list.at(i));
+        return list;
+    }
+    case QMetaType::QVariantMap: {
+        QVariantMap map = var.toMap();
+        for (QVariantMap::iterator it = map.begin(); it != map.end(); ++it)
+            it.value() = qt5JsonNumbers(it.value());
+        return map;
+    }
+    default:
+        return var;
+    }
+}
+
 JsonDocument JsonDocument::fromJson(const QByteArray &json, bool allowComment)
 {
     QJsonParseError error;
@@ -287,7 +313,7 @@ JsonDocument JsonDocument::fromJson(const QByteArray &json, bool allowComment)
 
     JsonDocument doc;
     if (error.error == QJsonParseError::NoError) {
-        doc.value = jsondoc.toVariant();
+        doc.value = qt5JsonNumbers(jsondoc.toVariant());
         doc.valid = true;
     } else {
         doc.valid = false;
