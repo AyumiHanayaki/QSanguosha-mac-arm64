@@ -78,7 +78,8 @@ public:
                         widows << player;
                 }
 
-                ServerPlayer *new_wife = room->askForPlayerChosen(room->getLord(), widows, "remarry");
+                ServerPlayer *new_wife = widows.isEmpty() ? NULL
+                    : room->askForPlayerChosen(room->getLord(), widows, "remarry");
                 if (new_wife) {
                     scenario->remarry(room->getLord(), new_wife);
                 }
