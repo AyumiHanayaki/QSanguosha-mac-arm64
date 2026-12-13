@@ -17,8 +17,9 @@ class RoomState
 {
 public:
     inline RoomState(bool isClient)
+        : m_isClient(isClient), m_currentPlayer(NULL),
+          m_currentCardUseReason(CardUseStruct::CARD_USE_REASON_UNKNOWN)
     {
-        m_isClient = isClient;
     }
     ~RoomState();
     inline bool isClient() const
