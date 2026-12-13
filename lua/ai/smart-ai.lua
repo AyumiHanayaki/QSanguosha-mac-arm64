@@ -175,6 +175,7 @@ function SmartAI:initialize(player)
             local success, result1, result2
             success, result1, result2 = pcall(method, self, ...)
             if not success then
+                sgs.ai_damaged_effects_active = {} -- drop getDamagedEffects guards left by the error
                 self.room:writeToConsole(result1)
                 self.room:writeToConsole(method_name)
                 self.room:writeToConsole(debug.traceback())
@@ -4601,10 +4602,20 @@ function SmartAI:getDamagedEffects(to, from, isSlash)
     if from:objectName() ~= to:objectName() and self:hasHeavySlashDamage(from, nil, to) then return false end
 
     if sgs.isGoodHp(to) then
+        -- need_damaged callbacks may call getDamagedEffects again (ganglie asks
+        -- the attacker's side, toudu asks its enemies' side); two such skills on
+        -- opposite players recurse forever. Treat a re-entered pair as "no".
+        local key = to:objectName() .. "|" .. from:objectName()
+        sgs.ai_damaged_effects_active = sgs.ai_damaged_effects_active or {}
+        if sgs.ai_damaged_effects_active[key] then return false end
+        sgs.ai_damaged_effects_active[key] = true
+        local result = false
         for _, askill in sgs.qlist(to:getVisibleSkillList(true)) do
             local callback = sgs.ai_need_damaged[askill:objectName()]
-            if type(callback) == "function" and callback(self, from, to) then return true end
+            if type(callback) == "function" and callback(self, from, to) then result = true break end
         end
+        sgs.ai_damaged_effects_active[key] = nil
+        if result then return true end
     end
     return false
 end
