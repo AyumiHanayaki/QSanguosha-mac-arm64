@@ -328,6 +328,13 @@ int qsgsRunSimulation()
             out(QString("SIM ERROR seed=%1 room not full").arg(seed));
             return 3;
         }
+        // Mini scenarios are single-player puzzles: MiniSceneRule (GameStart)
+        // rotates the seat list until a non-robot is first and spins forever
+        // when every seat is a robot. Stand in for the human with an
+        // auto-played seat, as a real player who pressed "trust" would be
+        // (the -simgui path does the same via ClientInstance->trust()).
+        if (mode.startsWith("_mini_"))
+            room->getPlayers().first()->setState("trust");
         room->start();
 
         bool timedOut = false;
