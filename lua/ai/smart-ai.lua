@@ -2433,15 +2433,22 @@ function SmartAI:filterEvent(event, player, data)
 
     elseif event == sgs.StartJudge then
         local judge = data:toJudge()
-        local reason = judge.reason
-        if reason == "beige" then
-            local caiwenji = self.room:findPlayerBySkillName("beige")
-            local intention = -60
-            if player:objectName() == caiwenji:objectName() then intention = 0 end
-            sgs.updateIntention(caiwenji, player, intention)
+        -- The judge card is drawn (and the result computed) by the StartJudge
+        -- handlers. If one of them threw (drawCard -> swapPile -> gameOver),
+        -- this filter runs from RoomThread::trigger's exception path with no
+        -- card and no result: judge:isGood() would assert, and the judge never
+        -- reaches AskForRetrial/FinishJudge, so don't push it either.
+        if judge.card then
+            local reason = judge.reason
+            if reason == "beige" then
+                local caiwenji = self.room:findPlayerBySkillName("beige")
+                local intention = -60
+                if player:objectName() == caiwenji:objectName() then intention = 0 end
+                sgs.updateIntention(caiwenji, player, intention)
+            end
+            local judgex = { who = judge.who, reason = judge.reason, good = judge:isGood() }
+            table.insert(sgs.ai_current_judge, judgex)
         end
-        local judgex = { who = judge.who, reason = judge.reason, good = judge:isGood() }
-        table.insert(sgs.ai_current_judge, judgex)
     elseif event == sgs.AskForRetrial then
         local judge = data:toJudge()
         local judge_len = #sgs.ai_current_judge
