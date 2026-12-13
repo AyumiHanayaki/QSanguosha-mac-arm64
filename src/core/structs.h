@@ -201,14 +201,14 @@ struct CardsMoveOneTimeStruct
 {
     QList<int> card_ids;
     QList<Player::Place> from_places;
-    Player::Place to_place;
+    Player::Place to_place = Player::PlaceUnknown;
     CardMoveReason reason;
-    Player *from, *to;
+    Player *from = NULL, *to = NULL;
     QStringList from_pile_names;
     QString to_pile_name;
 
     QList<bool> open; // helper to prevent sending card_id to unrelevant clients
-    bool is_last_handcard;
+    bool is_last_handcard = false;
 
     inline void removeCardIds(const QList<int> &to_remove)
     {
