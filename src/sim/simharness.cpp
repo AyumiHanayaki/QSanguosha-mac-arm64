@@ -447,13 +447,20 @@ void qsgsStartSimulationGui(MainWindow *mainWindow)
     }
     room->setProperty("sim_seed", seed);
     room->setProperty("to_test", "qsgs_sim");
-    QObject::connect(room, &Room::room_message, room, [st, seed](const QString &msg) {
+    // Client::gameOver() disconnects from the server by design; with nobody
+    // left online, Room::reportDisconnection() reports it and emits a second
+    // game_over(""). Neither is an error, and the second must not overwrite
+    // the real winner.
+    const QString disconnected = Room::tr("disconnected");
+    QObject::connect(room, &Room::room_message, room, [st, seed, disconnected](const QString &msg) {
         if (isAiChatter(msg)) return;
+        if (st->finished && msg.endsWith(disconnected)) return;
         ++st->luaErrors;
         out(QString("SIM ROOMMSG seed=%1 %2").arg(seed).arg(QString(msg).replace('\n', " | ")));
     }, Qt::DirectConnection);
     QObject::connect(room, &Room::game_over, room, [st](const QString &winner) {
         QMutexLocker locker(&st->mutex);
+        if (st->finished) return;
         st->winner = winner;
         st->finished = true;
     }, Qt::DirectConnection);
