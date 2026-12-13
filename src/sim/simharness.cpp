@@ -465,11 +465,19 @@ void qsgsStartSimulationGui(MainWindow *mainWindow)
     QTimer *poll = new QTimer(mainWindow);
     QObject::connect(poll, &QTimer::timeout, mainWindow, [=]() {
         static bool seated = false;
+        static bool trusted = false;
         static qint64 finishedAt = -1;
         if (!seated && ClientInstance && Self && ClientInstance->getPlayerCount() >= 1) {
             seated = true;
-            ClientInstance->trust();        // auto-play the human seat
             ClientInstance->addRobot(-1);   // fill the rest with robots; the room starts when full
+        }
+        // Auto-play the human seat only once the room thread runs, as the real
+        // UI does (its trust button is enabled at game start). Before Room::run()
+        // releases the players' SEMA_MUTEX, Room::trustCommand blocks the
+        // server's (= this GUI process's) main thread forever.
+        if (seated && !trusted && room->isRunning()) {
+            trusted = true;
+            ClientInstance->trust();
         }
         if (st->finished && finishedAt < 0)
             finishedAt = gameClock->elapsed();
