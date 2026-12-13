@@ -4,16 +4,16 @@
 
 MagatamasBoxItem::MagatamasBoxItem()
     : QGraphicsObject(NULL)
+    , m_align(Qt::AlignLeft | Qt::AlignTop), anchorEnabled(false), m_hp(0), m_maxHp(0),
+    m_orientation(Qt::Horizontal), m_showBackground(true)
 {
-    m_hp = 0;
-    m_maxHp = 0;
 }
 
 MagatamasBoxItem::MagatamasBoxItem(QGraphicsItem *parent)
     : QGraphicsObject(parent)
+    , m_align(Qt::AlignLeft | Qt::AlignTop), anchorEnabled(false), m_hp(0), m_maxHp(0),
+    m_orientation(Qt::Horizontal), m_showBackground(true)
 {
-    m_hp = 0;
-    m_maxHp = 0;
 }
 
 void MagatamasBoxItem::setOrientation(Qt::Orientation orientation)
