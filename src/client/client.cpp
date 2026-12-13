@@ -165,7 +165,7 @@ Client::~Client()
 
 void Client::updateCard(const QVariant &val)
 {
-    if (JsonUtils::isNumber(val.type())) {
+    if (JsonUtils::isNumber(val)) {
         // reset card
         int cardId = val.toInt();
         Card *card = _m_roomState.getCard(cardId);
